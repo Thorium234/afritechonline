@@ -15,6 +15,13 @@ import (
 	"github.com/Thorium234/afritechonline/backend/routes"
 )
 
+// main is the entry point of the application.
+// It initializes the configuration, database connection, and HTTP server,
+//  and handles graceful shutdown on receiving termination signals.
+// ////////////////  /////////////////////////////////// ///////////////// //////////
+//////////////////    DATABASE CONNECTION                              //////////////////////////////// //////////
+/////////////////
+
 func main() {
 	log := logger.New("development")
 
