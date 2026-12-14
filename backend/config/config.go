@@ -28,6 +28,13 @@ type Config struct {
 	DBMaxLifetimeMin int
 	CORSOrigins      []string
 
+	// M-Pesa gateway credentials. STK push requests use these values.
+	MPesaConsumerKey    string
+	MPesaConsumerSecret string
+	MPesaShortcode      string
+	MPesaPasskey        string
+	MPesaEnvironment    string
+
 	// Callback secrets protect the public payment callback endpoints.
 	// Callbacks are rejected when a secret is not set.
 	MPesaCallbackSecret string
@@ -69,6 +76,12 @@ func Load() (*Config, error) {
 		DBMaxIdle:        getEnvInt("DB_MAX_IDLE_CONNS", 10),
 		DBMaxLifetimeMin: getEnvInt("DB_CONN_MAX_LIFETIME_MIN", 5),
 		CORSOrigins:      splitOrigins(getEnv("CORS_ALLOWED_ORIGINS", "http://localhost:3000")),
+
+		MPesaConsumerKey:    getEnv("MPESA_CONSUMER_KEY", ""),
+		MPesaConsumerSecret: getEnv("MPESA_CONSUMER_SECRET", ""),
+		MPesaShortcode:      getEnv("MPESA_SHORTCODE", ""),
+		MPesaPasskey:        getEnv("MPESA_PASSKEY", ""),
+		MPesaEnvironment:    getEnv("MPESA_ENVIRONMENT", "sandbox"),
 
 		MPesaCallbackSecret: getEnv("MPESA_CALLBACK_SECRET", ""),
 		TumaCallbackSecret:  getEnv("TUMA_CALLBACK_SECRET", ""),

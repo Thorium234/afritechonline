@@ -70,7 +70,14 @@ func Setup(db *sql.DB, cfg *config.Config, log zerolog.Logger) *gin.Engine {
 	radiusRepo := radius.New(db)
 	radiusService := radius.NewService(radiusRepo)
 	mpesaCallbackURL := callbackURL(cfg.BaseURL+"/api/v1/payments/mpesa/callback", cfg.MPesaCallbackSecret)
-	mpesaClient := mpesa.NewClient(&mpesa.Config{CallbackURL: mpesaCallbackURL})
+	mpesaClient := mpesa.NewClient(&mpesa.Config{
+		ConsumerKey:    cfg.MPesaConsumerKey,
+		ConsumerSecret: cfg.MPesaConsumerSecret,
+		Shortcode:      cfg.MPesaShortcode,
+		Passkey:        cfg.MPesaPasskey,
+		Environment:    cfg.MPesaEnvironment,
+		CallbackURL:    mpesaCallbackURL,
+	})
 	mpesaService := mpesa.NewService(mpesaClient, paymentRepo, invoiceRepo, subscriptionService)
 	tumaCredsRepo := tuma.NewCredentialsRepository(db)
 	tumaCallbackURL := callbackURL(cfg.BaseURL+"/api/v1/payments/tuma/callback", cfg.TumaCallbackSecret)

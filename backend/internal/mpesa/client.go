@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Thorium234/afritechonline/backend/internal/payments"
@@ -30,6 +31,7 @@ type Config struct {
 
 // Client handles M-Pesa API operations.
 type Client struct {
+	mu           sync.Mutex
 	config       *Config
 	httpClient   *http.Client
 	accessToken  string
@@ -42,6 +44,16 @@ func NewClient(config *Config) *Client {
 		config:     config,
 		httpClient: &http.Client{Timeout: 30 * time.Second},
 	}
+}
+
+// SetCredentials updates the credentials and clears the cached token.
+func (c *Client) SetCredentials(consumerKey, consumerSecret string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.config.ConsumerKey = consumerKey
+	c.config.ConsumerSecret = consumerSecret
+	c.accessToken = ""
+	c.tokenExpires = time.Time{}
 }
 
 // STKPushRequest represents an M-Pesa STK Push request.
@@ -224,8 +236,16 @@ func numberValue(v interface{}) (float64, bool) {
 }
 
 func (c *Client) getAccessToken(ctx context.Context) (string, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
 	if c.accessToken != "" && time.Now().Before(c.tokenExpires) {
 		return c.accessToken, nil
+	}
+
+	key, secret := c.config.ConsumerKey, c.config.ConsumerSecret
+	if key == "" || secret == "" {
+		return "", fmt.Errorf("mpesa credentials not configured")
 	}
 
 	url := fmt.Sprintf("%s/oauth/v1/generate?grant_type=client_credentials", c.getBaseURL())
@@ -234,7 +254,7 @@ func (c *Client) getAccessToken(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	req.SetBasicAuth(c.config.ConsumerKey, c.config.ConsumerSecret)
+	req.SetBasicAuth(key, secret)
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
