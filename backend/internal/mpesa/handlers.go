@@ -6,6 +6,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/Thorium234/afritechonline/backend/pkg/callbackauth"
+	"github.com/Thorium234/afritechonline/backend/pkg/paymentmatch"
 )
 
 // Handler exposes M-Pesa HTTP endpoints.
@@ -57,6 +58,10 @@ func (h *Handler) Callback(c *gin.Context) {
 	}
 
 	if err := h.service.ProcessCallback(c.Request.Context(), body); err != nil {
+		if paymentmatch.IsMismatch(err) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"message": err.Error(), "status": http.StatusBadRequest}})
+			return
+		}
 		c.JSON(http.StatusInternalServerError, gin.H{"error": gin.H{"message": err.Error(), "status": http.StatusInternalServerError}})
 		return
 	}

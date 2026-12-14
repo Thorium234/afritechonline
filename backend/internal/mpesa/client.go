@@ -11,10 +11,10 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
-	"github.com/Thorium234/afritechonline/backend/internal/models"
 	"github.com/Thorium234/afritechonline/backend/internal/payments"
 )
 
@@ -61,24 +61,6 @@ type STKPushResponse struct {
 	CustomerMessage     string `json:"customer_message"`
 }
 
-// CallbackPayload represents an M-Pesa callback payload.
-type CallbackPayload struct {
-	Body struct {
-		StkCallback struct {
-			MerchantRequestID string `json:"merchant_request_id"`
-			CheckoutRequestID string `json:"checkout_request_id"`
-			ResultCode        int    `json:"result_code"`
-			ResultDesc        string `json:"result_desc"`
-			CallbackMetadata  struct {
-				Item []struct {
-					Name  string `json:"name"`
-					Value interface{} `json:"value"`
-				} `json:"Item"`
-			} `json:"callback_metadata"`
-		} `json:"stkCallback"`
-	} `json:"Body"`
-}
-
 // InitiateSTKPush starts an M-Pesa STK Push payment.
 func (c *Client) InitiateSTKPush(ctx context.Context, req STKPushRequest) (*STKPushResponse, error) {
 	token, err := c.getAccessToken(ctx)
@@ -90,16 +72,16 @@ func (c *Client) InitiateSTKPush(ctx context.Context, req STKPushRequest) (*STKP
 
 	payload := map[string]interface{}{
 		"BusinessShortCode": c.config.Shortcode,
-		"Password":         password,
-		"Timestamp":        timestamp,
-		"TransactionType":  "CustomerPayBillOnline",
-		"Amount":           req.Amount,
-		"PartyA":           req.PhoneNumber,
-		"PartyB":           c.config.Shortcode,
-		"PhoneNumber":      req.PhoneNumber,
-		"CallBackURL":      c.config.CallbackURL,
-		"AccountReference": req.AccountReference,
-		"TransactionDesc":  req.TransactionDesc,
+		"Password":          password,
+		"Timestamp":         timestamp,
+		"TransactionType":   "CustomerPayBillOnline",
+		"Amount":            req.Amount,
+		"PartyA":            req.PhoneNumber,
+		"PartyB":            c.config.Shortcode,
+		"PhoneNumber":       req.PhoneNumber,
+		"CallBackURL":       c.config.CallbackURL,
+		"AccountReference":  req.AccountReference,
+		"TransactionDesc":   req.TransactionDesc,
 	}
 
 	body, err := json.Marshal(payload)
@@ -138,34 +120,107 @@ func (c *Client) ValidateCallback(body []byte, signature string) bool {
 	return hmac.Equal([]byte(signature), []byte(expected))
 }
 
+// CallbackResult holds the payment details from an M-Pesa callback.
+type CallbackResult struct {
+	Reference        string
+	Status           string
+	Amount           float64
+	AccountReference string
+}
+
 // ParseCallback extracts payment details from a callback payload.
-func (c *Client) ParseCallback(body []byte) (*models.Payment, error) {
-	var payload CallbackPayload
-	if err := json.Unmarshal(body, &payload); err != nil {
+// Safaricom sends CamelCase keys; some gateways send snake_case, so key
+// lookup ignores case and separators.
+func (c *Client) ParseCallback(body []byte) (*CallbackResult, error) {
+	var root map[string]interface{}
+	if err := json.Unmarshal(body, &root); err != nil {
 		return nil, err
 	}
 
-	resultCode := payload.Body.StkCallback.ResultCode
-	status := payments.StatusCompleted
-	if resultCode != 0 {
-		status = payments.StatusFailed
+	stk := childMap(childMap(root, "body"), "stkCallback")
+	res := &CallbackResult{
+		Reference: stringField(stk, "checkout_request_id"),
+		Status:    payments.StatusCompleted,
+	}
+	if res.Reference == "" {
+		res.Reference = stringField(stk, "merchant_request_id")
+	}
+	if code, ok := numberField(stk, "result_code"); !ok || code != 0 {
+		res.Status = payments.StatusFailed
 	}
 
-	// Extract metadata (receipt number retained for logging only).
-	for _, item := range payload.Body.StkCallback.CallbackMetadata.Item {
-		switch item.Name {
-		case "PhoneNumber":
-			_ = fmt.Sprintf("%v", item.Value)
-		case "MpesaReceiptNumber":
-			_ = fmt.Sprintf("%v", item.Value)
+	items, _ := childValue(childMap(stk, "callback_metadata"), "item").([]interface{})
+	for _, raw := range items {
+		item, ok := raw.(map[string]interface{})
+		if !ok {
+			continue
+		}
+		switch normalizeKey(stringField(item, "name")) {
+		case "amount":
+			res.Amount, _ = numberField(item, "value")
+		case "accountreference", "invoicereference":
+			res.AccountReference = fmt.Sprintf("%v", childValue(item, "value"))
 		}
 	}
 
-	return &models.Payment{
-		Method:    payments.PaymentMethodMPesa,
-		Reference: payload.Body.StkCallback.CheckoutRequestID,
-		Status:    status,
-	}, nil
+	return res, nil
+}
+
+// normalizeKey lowercases a key and drops underscores, dashes and spaces.
+func normalizeKey(key string) string {
+	key = strings.ToLower(strings.TrimSpace(key))
+	return strings.NewReplacer("_", "", "-", "", " ", "").Replace(key)
+}
+
+// childMap finds a nested object by key, ignoring case and separators.
+func childMap(m map[string]interface{}, key string) map[string]interface{} {
+	v := childValue(m, key)
+	out, _ := v.(map[string]interface{})
+	if out == nil {
+		return map[string]interface{}{}
+	}
+	return out
+}
+
+// childValue finds a value by key, ignoring case and separators.
+func childValue(m map[string]interface{}, key string) interface{} {
+	want := normalizeKey(key)
+	for k, v := range m {
+		if normalizeKey(k) == want {
+			return v
+		}
+	}
+	return nil
+}
+
+// stringField reads a string value from a map.
+func stringField(m map[string]interface{}, key string) string {
+	s, _ := childValue(m, key).(string)
+	return s
+}
+
+// numberField reads a numeric value that may be a number or a string.
+func numberField(m map[string]interface{}, key string) (float64, bool) {
+	return numberValue(childValue(m, key))
+}
+
+func numberValue(v interface{}) (float64, bool) {
+	switch n := v.(type) {
+	case float64:
+		return n, true
+	case string:
+		f, err := strconv.ParseFloat(strings.TrimSpace(n), 64)
+		if err != nil {
+			return 0, false
+		}
+		return f, true
+	default:
+		f, err := strconv.ParseFloat(fmt.Sprintf("%v", v), 64)
+		if err != nil {
+			return 0, false
+		}
+		return f, true
+	}
 }
 
 func (c *Client) getAccessToken(ctx context.Context) (string, error) {

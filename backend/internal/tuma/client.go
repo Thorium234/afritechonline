@@ -88,8 +88,8 @@ type CallbackPayload struct {
 	MpesaReceiptNumber string  `json:"mpesa_receipt_number"`
 	Amount             float64 `json:"amount"`
 	FailureReason      string  `json:"failure_reason"`
-	// STK-specific fields
-	MerchantRequestIDAlt string `json:"-"`
+	AccountReference   string  `json:"account_reference"`
+	InvoiceReference   string  `json:"invoice_reference"`
 }
 
 // tokenResponse represents the Tuma auth token response.
@@ -162,6 +162,14 @@ func (c *Client) InitiateSTKPush(ctx context.Context, req STKPushRequest) (*STKP
 func (c *Client) Authenticate(ctx context.Context) error {
 	_, err := c.getAccessToken(ctx)
 	return err
+}
+
+// InvoiceReferenceString returns the invoice reference from whichever field is set.
+func (p *CallbackPayload) InvoiceReferenceString() string {
+	if p.InvoiceReference != "" {
+		return p.InvoiceReference
+	}
+	return p.AccountReference
 }
 
 // ParseCallback extracts payment details from a callback payload.

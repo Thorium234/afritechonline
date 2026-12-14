@@ -6,14 +6,15 @@ import (
 
 	"github.com/Thorium234/afritechonline/backend/internal/models"
 	"github.com/Thorium234/afritechonline/backend/internal/payments"
+	"github.com/Thorium234/afritechonline/backend/pkg/paymentmatch"
 )
 
 // Service orchestrates M-Pesa operations.
 type Service struct {
-	client     *Client
-	payments   PaymentRepository
-	invoices   InvoiceRepository
-	subs       SubscriptionRepository
+	client   *Client
+	payments PaymentRepository
+	invoices InvoiceRepository
+	subs     SubscriptionRepository
 }
 
 // PaymentRepository is a minimal interface for payment operations.
@@ -44,6 +45,12 @@ func NewService(client *Client, payments PaymentRepository, invoices InvoiceRepo
 // STKPush initiates an STK Push payment request and records a pending payment.
 func (s *Service) STKPush(ctx context.Context, invoiceID uint64, phoneNumber string, amount float64) (*STKPushResponse, error) {
 	inv, err := s.invoices.GetByID(ctx, invoiceID)
+	if err != nil {
+		return nil, err
+	}
+
+	// Only the invoice amount can be paid, so a STK request cannot underpay it.
+	amount, err = paymentmatch.CheckRequestedAmount(inv.Amount, amount)
 	if err != nil {
 		return nil, err
 	}
@@ -91,6 +98,12 @@ func (s *Service) ProcessCallback(ctx context.Context, body []byte) error {
 	}
 
 	if payment.Status == payments.StatusCompleted {
+		// A valid secret is not enough: the amount and invoice must match the
+		// pending payment before the invoice is marked paid.
+		if err := paymentmatch.Verify(p.Amount, p.InvoiceID, payment.Amount, payment.AccountReference); err != nil {
+			return err
+		}
+
 		if err := s.payments.MarkCompleted(ctx, p.ID); err != nil {
 			return err
 		}

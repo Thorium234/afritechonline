@@ -17,7 +17,19 @@ import (
 )
 
 type fakePaymentRepo struct {
-	getCalls int
+	getCalls  int
+	completed int
+	failed    int
+	payment   *models.Payment
+}
+
+func newFakePaymentRepo() *fakePaymentRepo {
+	return &fakePaymentRepo{payment: &models.Payment{
+		ID:        1,
+		InvoiceID: 10,
+		Amount:    1500,
+		Status:    payments.StatusPending,
+	}}
 }
 
 func (f *fakePaymentRepo) Create(ctx context.Context, p *models.Payment) (*models.Payment, error) {
@@ -26,24 +38,29 @@ func (f *fakePaymentRepo) Create(ctx context.Context, p *models.Payment) (*model
 
 func (f *fakePaymentRepo) GetByReference(ctx context.Context, reference, method string) (*models.Payment, error) {
 	f.getCalls++
-	return &models.Payment{ID: 1, InvoiceID: 10, Status: payments.StatusPending}, nil
+	return f.payment, nil
 }
 
 func (f *fakePaymentRepo) MarkCompleted(ctx context.Context, id uint64) error {
+	f.completed++
 	return nil
 }
 
 func (f *fakePaymentRepo) MarkFailed(ctx context.Context, id uint64) error {
+	f.failed++
 	return nil
 }
 
-type fakeInvoiceRepo struct{}
+type fakeInvoiceRepo struct {
+	paid int
+}
 
 func (f *fakeInvoiceRepo) GetByID(ctx context.Context, id uint64) (*models.Invoice, error) {
-	return &models.Invoice{ID: 10, SubscriptionID: 20, Status: "PENDING"}, nil
+	return &models.Invoice{ID: id, SubscriptionID: 20, Amount: 1500, Status: "PENDING"}, nil
 }
 
 func (f *fakeInvoiceRepo) MarkPaid(ctx context.Context, id uint64) error {
+	f.paid++
 	return nil
 }
 
@@ -57,13 +74,18 @@ func (f *fakeSubRepo) Activate(ctx context.Context, subID uint64) (*models.Subsc
 	return &models.Subscription{ID: subID, Status: "ACTIVE"}, nil
 }
 
-func testHandler(secret string) (*Handler, *fakePaymentRepo) {
-	pay := &fakePaymentRepo{}
-	svc := NewService(NewClient(&Config{}), nil, pay, &fakeInvoiceRepo{}, &fakeSubRepo{}, "")
-	return NewHandler(svc, secret), pay
+func testHandler(secret string) (*Handler, *fakePaymentRepo, *fakeInvoiceRepo) {
+	pay := newFakePaymentRepo()
+	inv := &fakeInvoiceRepo{}
+	svc := NewService(NewClient(&Config{}), nil, pay, inv, &fakeSubRepo{}, "")
+	return NewHandler(svc, secret), pay, inv
 }
 
-const validCallbackBody = `{"checkout_request_id":"chk_123","result_code":0,"status":"completed"}`
+const validCallbackBody = `{"checkout_request_id":"chk_123","result_code":0,"status":"completed","amount":1500,"account_reference":"INV-10"}`
+
+const underpaidCallbackBody = `{"checkout_request_id":"chk_123","result_code":0,"status":"completed","amount":100,"account_reference":"INV-10"}`
+
+const wrongInvoiceCallbackBody = `{"checkout_request_id":"chk_123","result_code":0,"status":"completed","amount":1500,"account_reference":"INV-99"}`
 
 func performCallback(h *Handler, body, headerSecret, querySecret string) *httptest.ResponseRecorder {
 	gin.SetMode(gin.TestMode)
@@ -82,34 +104,39 @@ func performCallback(h *Handler, body, headerSecret, querySecret string) *httpte
 }
 
 func TestTumaCallbackAcceptsValidHeaderSecret(t *testing.T) {
-	h, pay := testHandler("topsecret")
+	h, pay, inv := testHandler("topsecret")
 
 	w := performCallback(h, validCallbackBody, "topsecret", "")
 
 	assert.Equal(t, http.StatusOK, w.Code)
 	assert.Equal(t, 1, pay.getCalls)
+	assert.Equal(t, 1, pay.completed)
+	assert.Equal(t, 1, inv.paid)
 }
 
 func TestTumaCallbackAcceptsValidQuerySecret(t *testing.T) {
-	h, pay := testHandler("topsecret")
+	h, pay, _ := testHandler("topsecret")
 
 	w := performCallback(h, validCallbackBody, "", "topsecret")
 
 	assert.Equal(t, http.StatusOK, w.Code)
 	assert.Equal(t, 1, pay.getCalls)
+	assert.Equal(t, 1, pay.completed)
 }
 
 func TestTumaCallbackRejectsForgedSecret(t *testing.T) {
-	h, pay := testHandler("topsecret")
+	h, pay, inv := testHandler("topsecret")
 
 	w := performCallback(h, validCallbackBody, "wrong-secret", "")
 
 	assert.Equal(t, http.StatusUnauthorized, w.Code)
 	assert.Equal(t, 0, pay.getCalls)
+	assert.Equal(t, 0, pay.completed)
+	assert.Equal(t, 0, inv.paid)
 }
 
 func TestTumaCallbackRejectsMissingSecret(t *testing.T) {
-	h, pay := testHandler("topsecret")
+	h, pay, _ := testHandler("topsecret")
 
 	w := performCallback(h, validCallbackBody, "", "")
 
@@ -118,10 +145,30 @@ func TestTumaCallbackRejectsMissingSecret(t *testing.T) {
 }
 
 func TestTumaCallbackRejectsWhenSecretNotConfigured(t *testing.T) {
-	h, pay := testHandler("")
+	h, pay, _ := testHandler("")
 
 	w := performCallback(h, validCallbackBody, "topsecret", "")
 
 	assert.Equal(t, http.StatusServiceUnavailable, w.Code)
 	assert.Equal(t, 0, pay.getCalls)
+}
+
+func TestTumaCallbackRejectsUnderpayment(t *testing.T) {
+	h, pay, inv := testHandler("topsecret")
+
+	w := performCallback(h, underpaidCallbackBody, "topsecret", "")
+
+	assert.Equal(t, http.StatusBadRequest, w.Code)
+	assert.Equal(t, 0, pay.completed)
+	assert.Equal(t, 0, inv.paid)
+}
+
+func TestTumaCallbackRejectsWrongInvoiceReference(t *testing.T) {
+	h, pay, inv := testHandler("topsecret")
+
+	w := performCallback(h, wrongInvoiceCallbackBody, "topsecret", "")
+
+	assert.Equal(t, http.StatusBadRequest, w.Code)
+	assert.Equal(t, 0, pay.completed)
+	assert.Equal(t, 0, inv.paid)
 }

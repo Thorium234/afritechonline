@@ -6,6 +6,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/Thorium234/afritechonline/backend/pkg/callbackauth"
+	"github.com/Thorium234/afritechonline/backend/pkg/paymentmatch"
 	"github.com/Thorium234/afritechonline/backend/pkg/response"
 )
 
@@ -115,6 +116,10 @@ func (h *Handler) Callback(c *gin.Context) {
 		return
 	}
 	if err := h.service.ProcessCallback(c.Request.Context(), body); err != nil {
+		if paymentmatch.IsMismatch(err) {
+			response.Err(c, http.StatusBadRequest, err)
+			return
+		}
 		response.Err(c, http.StatusInternalServerError, err)
 		return
 	}

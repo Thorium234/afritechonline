@@ -5,6 +5,7 @@ import (
 
 	"github.com/Thorium234/afritechonline/backend/internal/models"
 	"github.com/Thorium234/afritechonline/backend/internal/payments"
+	"github.com/Thorium234/afritechonline/backend/pkg/paymentmatch"
 )
 
 // PaymentRepository is a minimal interface for payment operations.
@@ -29,11 +30,11 @@ type SubscriptionRepository interface {
 
 // Service orchestrates Tuma operations.
 type Service struct {
-	client     *Client
-	creds      CredentialsStore
-	payments   PaymentRepository
-	invoices   InvoiceRepository
-	subs       SubscriptionRepository
+	client      *Client
+	creds       CredentialsStore
+	payments    PaymentRepository
+	invoices    InvoiceRepository
+	subs        SubscriptionRepository
 	callbackURL string
 }
 
@@ -99,6 +100,12 @@ func (s *Service) STKPush(ctx context.Context, invoiceID uint64, phoneNumber str
 		return nil, err
 	}
 
+	// Only the invoice amount can be paid, so an STK request cannot underpay it.
+	amount, err = paymentmatch.CheckRequestedAmount(inv.Amount, amount)
+	if err != nil {
+		return nil, err
+	}
+
 	if description == "" {
 		description = "Internet subscription payment"
 	}
@@ -154,6 +161,12 @@ func (s *Service) ProcessCallback(ctx context.Context, body []byte) error {
 	}
 
 	if status == payments.StatusCompleted {
+		// A valid secret is not enough: the amount and invoice must match the
+		// pending payment before the invoice is marked paid.
+		if err := paymentmatch.Verify(p.Amount, p.InvoiceID, cb.Amount, cb.InvoiceReferenceString()); err != nil {
+			return err
+		}
+
 		if err := s.payments.MarkCompleted(ctx, p.ID); err != nil {
 			return err
 		}
