@@ -19,26 +19,27 @@ export default function BillingPage() {
   const [pagination, setPagination] = useState<Pagination | null>(null)
   const [loading, setLoading] = useState(true)
   const [status, setStatus] = useState('')
-  const [payingId, setPayingId] = useState<number | null>(null)
+  const [payingKey, setPayingKey] = useState<string | null>(null)
 
-  async function tumaStk(inv: Invoice) {
+  async function stkPush(inv: Invoice, gateway: 'tuma' | 'mpesa') {
     const c = customerById(inv.customer_id)
+    const name = gateway === 'mpesa' ? 'M-Pesa' : 'Tuma'
     const phone = window.prompt('Phone number (254...)', c?.phone || '')
     if (!phone) return
     // The invoice amount is fixed: it cannot be changed before the payment.
     const amount = inv.amount
     const ok = window.confirm(
-      `Pay ${formatCurrency(amount, inv.currency)} for invoice ${inv.invoice_no}?\n\nThe amount is fixed and matches the invoice.`
+      `Pay ${formatCurrency(amount, inv.currency)} for invoice ${inv.invoice_no} with ${name}?\n\nThe amount is fixed and matches the invoice.`
     )
     if (!ok) return
-    setPayingId(inv.id)
+    setPayingKey(`${inv.id}:${gateway}`)
     try {
-      await api.post('/api/v1/payments/tuma/stkpush', { invoice_id: inv.id, phone_number: phone, amount })
-      window.alert('Tuma STK push sent. Complete the payment on your phone.')
+      await api.post(`/api/v1/payments/${gateway}/stkpush`, { invoice_id: inv.id, phone_number: phone, amount })
+      window.alert(`${name} STK push sent. Complete the payment on your phone.`)
     } catch (err) {
-      window.alert(err instanceof Error ? err.message : 'Failed to start Tuma payment')
+      window.alert(err instanceof Error ? err.message : `Failed to start ${name} payment`)
     } finally {
-      setPayingId(null)
+      setPayingKey(null)
     }
   }
 
@@ -161,14 +162,24 @@ export default function BillingPage() {
                       </td>
                       <td className="whitespace-nowrap">
                         {(inv.status === 'PENDING' || inv.status === 'OVERDUE') && (
-                          <button
-                            type="button"
-                            onClick={() => tumaStk(inv)}
-                            disabled={payingId === inv.id}
-                            className="btn btn-primary btn-sm text-xs px-2 py-1"
-                          >
-                            {payingId === inv.id ? 'Sending...' : 'Pay (Tuma)'}
-                          </button>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => stkPush(inv, 'tuma')}
+                              disabled={payingKey !== null}
+                              className="btn btn-primary btn-sm text-xs px-2 py-1"
+                            >
+                              {payingKey === `${inv.id}:tuma` ? 'Sending...' : 'Pay (Tuma)'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => stkPush(inv, 'mpesa')}
+                              disabled={payingKey !== null}
+                              className="btn btn-secondary btn-sm text-xs px-2 py-1"
+                            >
+                              {payingKey === `${inv.id}:mpesa` ? 'Sending...' : 'Pay (M-Pesa)'}
+                            </button>
+                          </div>
                         )}
                       </td>
                     </tr>
