@@ -25,8 +25,12 @@ export default function BillingPage() {
     const c = customerById(inv.customer_id)
     const phone = window.prompt('Phone number (254...)', c?.phone || '')
     if (!phone) return
-    const amountStr = window.prompt('Amount', String(inv.amount))
-    const amount = amountStr ? Number(amountStr) : inv.amount
+    // The invoice amount is fixed: it cannot be changed before the payment.
+    const amount = inv.amount
+    const ok = window.confirm(
+      `Pay ${formatCurrency(amount, inv.currency)} for invoice ${inv.invoice_no}?\n\nThe amount is fixed and matches the invoice.`
+    )
+    if (!ok) return
     setPayingId(inv.id)
     try {
       await api.post('/api/v1/payments/tuma/stkpush', { invoice_id: inv.id, phone_number: phone, amount })
