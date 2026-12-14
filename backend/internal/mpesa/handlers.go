@@ -44,12 +44,8 @@ func (h *Handler) Callback(c *gin.Context) {
 		return
 	}
 
-	signature := c.GetHeader("x-mpesa-signature")
-	if signature == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"message": "missing signature", "status": http.StatusBadRequest}})
-		return
-	}
-
+	// M-Pesa callbacks are delivered server-to-server without an auth token,
+	// so we do not require a signature header here.
 	if err := h.service.ProcessCallback(c.Request.Context(), body); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": gin.H{"message": err.Error(), "status": http.StatusInternalServerError}})
 		return

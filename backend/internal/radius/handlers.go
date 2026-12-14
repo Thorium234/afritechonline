@@ -2,6 +2,8 @@ package radius
 
 import (
 	"net/http"
+	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
@@ -20,8 +22,12 @@ func NewHandler(service *Service) *Handler {
 
 // List returns RADIUS users.
 func (h *Handler) List(c *gin.Context) {
-	// Placeholder: list all RADIUS users
-	c.JSON(http.StatusOK, gin.H{"data": gin.H{"users": []string{}}})
+	users, err := h.service.ListUsers(c.Request.Context())
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": gin.H{"message": "failed to list users", "status": http.StatusInternalServerError}})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"data": gin.H{"users": users, "total": len(users)}})
 }
 
 // Get returns a single RADIUS user.
@@ -38,17 +44,45 @@ func (h *Handler) Get(c *gin.Context) {
 // Create adds a new RADIUS user.
 func (h *Handler) Create(c *gin.Context) {
 	var req struct {
-		Username string `json:"username"`
-		Password string `json:"password"`
-		Profile  string `json:"profile"`
-		Speed    string `json:"speed"`
+		Username   string     `json:"username"`
+		Password   string     `json:"password"`
+		Profile    string     `json:"profile"`
+		Speed      string     `json:"speed"`
+		ExpiryDate *time.Time `json:"expiry_date"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"message": "invalid request body", "status": http.StatusBadRequest}})
 		return
 	}
-	// Implementation continues...
-	c.JSON(http.StatusCreated, gin.H{"data": gin.H{"user": nil}})
+
+	req.Username = strings.TrimSpace(req.Username)
+	if req.Username == "" || req.Password == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"message": "username and password are required", "status": http.StatusBadRequest}})
+		return
+	}
+
+	if _, err := h.service.GetUser(c.Request.Context(), req.Username); err == nil {
+		c.JSON(http.StatusConflict, gin.H{"error": gin.H{"message": "user already exists", "status": http.StatusConflict}})
+		return
+	}
+
+	if req.Profile == "" {
+		req.Profile = "default"
+	}
+
+	user := &models.RadiusUser{
+		Username:   req.Username,
+		Password:   req.Password,
+		Profile:    req.Profile,
+		Speed:      req.Speed,
+		ExpiryDate: req.ExpiryDate,
+	}
+	created, err := h.service.CreateUser(c.Request.Context(), user)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": gin.H{"message": "failed to create user", "status": http.StatusInternalServerError}})
+		return
+	}
+	c.JSON(http.StatusCreated, gin.H{"data": gin.H{"user": created}})
 }
 
 // Update modifies a RADIUS user.

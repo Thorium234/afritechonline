@@ -8,13 +8,22 @@ import (
 	"github.com/Thorium234/afritechonline/backend/internal/models"
 )
 
+// Store is the part of the package repository the service needs.
+type Store interface {
+	Create(ctx context.Context, p *models.InternetPackage) (*models.InternetPackage, error)
+	List(ctx context.Context, activeOnly bool) ([]*models.InternetPackage, error)
+	GetByID(ctx context.Context, id uint64) (*models.InternetPackage, error)
+	Update(ctx context.Context, p *models.InternetPackage) (*models.InternetPackage, error)
+	Delete(ctx context.Context, id uint64) error
+}
+
 // Service wraps the package repository with business rules.
 type Service struct {
-	repo *Repository
+	repo Store
 }
 
 // NewService creates a package service.
-func NewService(repo *Repository) *Service {
+func NewService(repo Store) *Service {
 	return &Service{repo: repo}
 }
 

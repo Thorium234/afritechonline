@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 
 	"github.com/joho/godotenv"
 )
@@ -23,8 +24,23 @@ type Config struct {
 	DBUser      string
 	DBPassword  string
 	DBMaxOpen   int
-	DBMaxIdle   int
+	DBMaxIdle        int
 	DBMaxLifetimeMin int
+	CORSOrigins      []string
+}
+
+func splitOrigins(s string) []string {
+	parts := []string{}
+	for _, p := range strings.Split(s, ",") {
+		p := strings.TrimSpace(p)
+		if p != "" {
+			parts = append(parts, p)
+		}
+	}
+	if len(parts) == 0 {
+		return []string{"http://localhost:3000"}
+	}
+	return parts
 }
 
 // Load reads configuration from a .env file (if present) and environment.
@@ -47,6 +63,7 @@ func Load() (*Config, error) {
 		DBMaxOpen:   getEnvInt("DB_MAX_OPEN_CONNS", 25),
 		DBMaxIdle:   getEnvInt("DB_MAX_IDLE_CONNS", 10),
 		DBMaxLifetimeMin: getEnvInt("DB_CONN_MAX_LIFETIME_MIN", 5),
+		CORSOrigins:     splitOrigins(getEnv("CORS_ALLOWED_ORIGINS", "http://localhost:3000")),
 	}
 
 	// Validate JWT secret: must be set and not the default placeholder

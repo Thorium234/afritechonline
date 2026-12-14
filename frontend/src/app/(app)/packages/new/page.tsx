@@ -66,6 +66,7 @@ export default function NewPackagePage() {
         <div>
           <label className="label">Name</label>
           <input className="input" required value={form.name} onChange={set('name')} placeholder="Home Basic 10Mbps" />
+          {fieldErrors.name && <p className="text-xs text-[var(--danger)] mt-1">{fieldErrors.name}</p>}
         </div>
         <div>
           <label className="label">Description</label>
@@ -75,6 +76,7 @@ export default function NewPackagePage() {
           <div>
             <label className="label">Price</label>
             <input className="input" type="number" min="0" step="0.01" required value={form.price} onChange={set('price')} placeholder="1500" />
+            {fieldErrors.price && <p className="text-xs text-[var(--danger)] mt-1">{fieldErrors.price}</p>}
           </div>
           <div>
             <label className="label">Currency</label>
@@ -91,19 +93,23 @@ export default function NewPackagePage() {
           <div>
             <label className="label">Duration (days)</label>
             <input className="input" type="number" min="1" required value={form.duration_days} onChange={set('duration_days')} />
+            {fieldErrors.duration_days && <p className="text-xs text-[var(--danger)] mt-1">{fieldErrors.duration_days}</p>}
           </div>
           <div>
             <label className="label">Download (Mbps)</label>
             <input className="input" type="number" min="0" required value={form.download_mbps} onChange={set('download_mbps')} />
+            {fieldErrors.download_mbps && <p className="text-xs text-[var(--danger)] mt-1">{fieldErrors.download_mbps}</p>}
           </div>
           <div>
             <label className="label">Upload (Mbps)</label>
             <input className="input" type="number" min="0" required value={form.upload_mbps} onChange={set('upload_mbps')} />
+            {fieldErrors.upload_mbps && <p className="text-xs text-[var(--danger)] mt-1">{fieldErrors.upload_mbps}</p>}
           </div>
         </div>
         <div>
           <label className="label">Data limit (GB, optional)</label>
           <input className="input" type="number" min="0" value={form.data_limit_gb} onChange={set('data_limit_gb')} placeholder="Leave empty for unlimited" />
+          {fieldErrors.data_limit_gb && <p className="text-xs text-[var(--danger)] mt-1">{fieldErrors.data_limit_gb}</p>}
         </div>
         <div className="flex items-center gap-2 pt-2">
           <button type="submit" className="btn btn-primary" disabled={loading}>

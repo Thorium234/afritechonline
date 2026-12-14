@@ -41,15 +41,36 @@ func NewService(client *Client, payments PaymentRepository, invoices InvoiceRepo
 	return &Service{client: client, payments: payments, invoices: invoices, subs: subs}
 }
 
-// STKPush initiates an STK Push payment request.
+// STKPush initiates an STK Push payment request and records a pending payment.
 func (s *Service) STKPush(ctx context.Context, invoiceID uint64, phoneNumber string, amount float64) (*STKPushResponse, error) {
+	inv, err := s.invoices.GetByID(ctx, invoiceID)
+	if err != nil {
+		return nil, err
+	}
+
 	req := STKPushRequest{
 		Amount:           amount,
 		PhoneNumber:      phoneNumber,
 		AccountReference: fmt.Sprintf("INV-%d", invoiceID),
 		TransactionDesc:  "Internet subscription payment",
 	}
-	return s.client.InitiateSTKPush(ctx, req)
+	resp, err := s.client.InitiateSTKPush(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+
+	// Record a pending payment so the callback can be matched.
+	_, _ = s.payments.Create(ctx, &models.Payment{
+		InvoiceID:  invoiceID,
+		CustomerID: inv.CustomerID,
+		Amount:     amount,
+		Currency:   "KES",
+		Method:     payments.PaymentMethodMPesa,
+		Reference:  resp.CheckoutRequestID,
+		Status:     payments.StatusPending,
+	})
+
+	return resp, nil
 }
 
 // ProcessCallback handles M-Pesa payment callbacks idempotently.

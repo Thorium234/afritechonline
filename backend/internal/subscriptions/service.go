@@ -32,16 +32,25 @@ type CustomerProvider interface {
 	SetActive(ctx context.Context, id uint64, active bool) error
 }
 
+// Store is the part of the subscription repository the service needs.
+type Store interface {
+	Create(ctx context.Context, sub *models.Subscription) (*models.Subscription, error)
+	GetByID(ctx context.Context, id uint64) (*models.Subscription, error)
+	List(ctx context.Context, customerID uint64, status string, limit, offset int) ([]*models.Subscription, int64, error)
+	UpdateStatus(ctx context.Context, id uint64, status string) error
+	ListExpired(ctx context.Context, cutoff time.Time) ([]uint64, error)
+}
+
 // Service implements subscription business rules.
 type Service struct {
-	repo     *Repository
+	repo     Store
 	packages PackageProvider
 	customers CustomerProvider
 	now      func() time.Time
 }
 
 // NewService creates a subscription service.
-func NewService(repo *Repository, packages PackageProvider, customers CustomerProvider) *Service {
+func NewService(repo Store, packages PackageProvider, customers CustomerProvider) *Service {
 	return &Service{repo: repo, packages: packages, customers: customers, now: time.Now}
 }
 

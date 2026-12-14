@@ -109,7 +109,7 @@ func TestLoginSuccess(t *testing.T) {
 	tokens := token.New("secret", 15, 168)
 	repo := &mockUserRepo{
 		getByUsernameFunc: func(ctx context.Context, username string) (*models.User, error) {
-			return &models.User{ID: 1, Username: username, Email: "a@b.com", Role: models.RoleCustomer, IsActive: true}, nil
+			return &models.User{ID: 1, Username: username, Email: "a@b.com", Role: models.RoleCustomer, IsActive: true, PasswordHash: "$2a$10$cnVty0mLyESdPZq28F2BRuu9IeMzlpDNnmQnl5G90YzrItFFKrS0S"}, nil
 		},
 		recordLoginFunc: func(ctx context.Context, id uint64) error {
 			return nil

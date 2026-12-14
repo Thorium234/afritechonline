@@ -51,7 +51,7 @@ func (m *MockSubRepo) GetActiveForCustomer(ctx context.Context, customerID uint6
 	return nil, args.Error(1)
 }
 
-func (m *MockSubRepo) ListExpired(ctx context.Context, cutoff interface{}) ([]uint64, error) {
+func (m *MockSubRepo) ListExpired(ctx context.Context, cutoff time.Time) ([]uint64, error) {
 	args := m.Called(ctx, cutoff)
 	if args.Get(0) != nil {
 		return args.Get(0).([]uint64), args.Error(1)
@@ -97,7 +97,7 @@ func TestServiceCreate(t *testing.T) {
 	pkg := &models.InternetPackage{ID: 1, Name: "Basic", Price: 1000, DurationDays: 30, Currency: "KES"}
 	pkgSvc.On("GetActive", mock.Anything, uint64(1)).Return(pkg, nil)
 	custSvc.On("Get", mock.Anything, uint64(1)).Return(&models.Customer{ID: 1}, nil)
-	repo.On("Create", mock.Anything, mock.Anything).Return(&models.Subscription{ID: 1, CustomerID: 1, PackageID: 1}, nil)
+	repo.On("Create", mock.Anything, mock.Anything).Return(&models.Subscription{ID: 1, CustomerID: 1, PackageID: 1, Status: StatusPending}, nil)
 
 	sub, err := svc.Create(context.Background(), 1, 1)
 	assert.NoError(t, err)
@@ -115,10 +115,10 @@ func TestServiceActivate(t *testing.T) {
 	svc := NewService(repo, pkgSvc, custSvc)
 
 	sub := &models.Subscription{ID: 1, CustomerID: 1, Status: StatusPending}
-	repo.On("GetByID", mock.Anything, uint64(1)).Return(sub, nil)
+	repo.On("GetByID", mock.Anything, uint64(1)).Return(sub, nil).Once()
 	repo.On("UpdateStatus", mock.Anything, uint64(1), StatusActive).Return(nil)
 	custSvc.On("SetActive", mock.Anything, uint64(1), true).Return(nil)
-	repo.On("GetByID", mock.Anything, uint64(1)).Return(sub, nil)
+	repo.On("GetByID", mock.Anything, uint64(1)).Return(&models.Subscription{ID: 1, CustomerID: 1, Status: StatusActive}, nil).Once()
 
 	got, err := svc.Activate(context.Background(), 1)
 	assert.NoError(t, err)
@@ -164,10 +164,10 @@ func TestServiceExpire(t *testing.T) {
 	svc := NewService(repo, pkgSvc, custSvc)
 
 	sub := &models.Subscription{ID: 1, CustomerID: 1, Status: StatusActive}
-	repo.On("GetByID", mock.Anything, uint64(1)).Return(sub, nil)
+	repo.On("GetByID", mock.Anything, uint64(1)).Return(sub, nil).Once()
 	repo.On("UpdateStatus", mock.Anything, uint64(1), StatusExpired).Return(nil)
 	custSvc.On("SetActive", mock.Anything, uint64(1), false).Return(nil)
-	repo.On("GetByID", mock.Anything, uint64(1)).Return(sub, nil)
+	repo.On("GetByID", mock.Anything, uint64(1)).Return(&models.Subscription{ID: 1, CustomerID: 1, Status: StatusExpired}, nil).Once()
 
 	got, err := svc.Expire(context.Background(), 1)
 	assert.NoError(t, err)
@@ -182,8 +182,7 @@ func TestServiceRefreshExpiredStatus(t *testing.T) {
 	custSvc := new(MockCustomerProvider)
 	svc := NewService(repo, pkgSvc, custSvc)
 
-	cutoff := time.Now()
-	repo.On("ListExpired", mock.Anything, cutoff).Return([]uint64{1, 2}, nil)
+	repo.On("ListExpired", mock.Anything, mock.Anything).Return([]uint64{1, 2}, nil)
 	repo.On("UpdateStatus", mock.Anything, uint64(1), StatusExpired).Return(nil)
 	repo.On("UpdateStatus", mock.Anything, uint64(2), StatusExpired).Return(nil)
 

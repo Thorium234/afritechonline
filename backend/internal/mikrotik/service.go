@@ -7,14 +7,24 @@ import (
 	"github.com/Thorium234/afritechonline/backend/internal/models"
 )
 
+// Store is the part of the router repository the service needs.
+type Store interface {
+	Create(ctx context.Context, router *models.Router) (*models.Router, error)
+	GetByID(ctx context.Context, id uint64) (*models.Router, error)
+	List(ctx context.Context) ([]*models.Router, error)
+	Update(ctx context.Context, router *models.Router) (*models.Router, error)
+	Delete(ctx context.Context, id uint64) error
+	UpdateStatus(ctx context.Context, id uint64, status string) error
+}
+
 // Service orchestrates router operations.
 type Service struct {
-	repo      *Repository
+	repo      Store
 	sshClient *Client
 }
 
 // NewService creates a MikroTik service.
-func NewService(repo *Repository, sshClient *Client) *Service {
+func NewService(repo Store, sshClient *Client) *Service {
 	return &Service{repo: repo, sshClient: sshClient}
 }
 

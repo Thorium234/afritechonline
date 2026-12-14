@@ -4,15 +4,18 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/Thorium234/afritechonline/backend/internal/models"
-	"github.com/Thorium234/afritechonline/backend/internal/users"
 	"github.com/Thorium234/afritechonline/backend/pkg/token"
 	"golang.org/x/crypto/bcrypt"
 )
 
 // ErrInvalidCredentials is returned on a failed login.
 var ErrInvalidCredentials = errors.New("invalid credentials")
+
+// ErrNotFound is returned when a user does not exist.
+var ErrNotFound = errors.New("user not found")
 
 // ErrDuplicate is returned when a username/email is already registered.
 var ErrDuplicate = errors.New("account already exists")
@@ -25,16 +28,33 @@ type TokenPair struct {
 	ExpiresIn    int64  `json:"expires_in"`
 }
 
+// UserStore is the part of the user repository the auth service needs.
+type UserStore interface {
+	Create(ctx context.Context, u *models.User) (*models.User, error)
+	GetByUsername(ctx context.Context, username string) (*models.User, error)
+	GetByEmail(ctx context.Context, email string) (*models.User, error)
+	GetByID(ctx context.Context, id uint64) (*models.User, error)
+	RecordLogin(ctx context.Context, id uint64) error
+}
+
+// RefreshStore is the part of the refresh token store the auth service needs.
+type RefreshStore interface {
+	Create(ctx context.Context, userID uint64, raw string, ttl time.Duration) error
+	Validate(ctx context.Context, raw string) (uint64, error)
+	Revoke(ctx context.Context, raw string) error
+	RevokeAllForUser(ctx context.Context, userID uint64) error
+}
+
 // Service orchestrates authentication flows.
 type Service struct {
-	users      *users.Repository
-	store      *RefreshTokenStore
-	tokens     *token.Manager
+	users         UserStore
+	store         RefreshStore
+	tokens        *token.Manager
 	accessTTLMins int
 }
 
 // NewService creates an auth service.
-func NewService(repo *users.Repository, store *RefreshTokenStore, tokens *token.Manager, accessTTLMins int) *Service {
+func NewService(repo UserStore, store RefreshStore, tokens *token.Manager, accessTTLMins int) *Service {
 	return &Service{users: repo, store: store, tokens: tokens, accessTTLMins: accessTTLMins}
 }
 

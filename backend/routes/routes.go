@@ -34,7 +34,7 @@ func Setup(db *sql.DB, cfg *config.Config, log zerolog.Logger) *gin.Engine {
 	r.Use(gin.Recovery())
 	r.Use(middleware.RequestLogger(log))
 	r.Use(middleware.SecurityHeaders())
-	r.Use(middleware.CORSMiddleware([]string{cfg.BaseURL}))
+	r.Use(middleware.CORSMiddleware(cfg.CORSOrigins))
 
 	if cfg.Env == "production" {
 		r.Use(middleware.RequestTimeout(15 * time.Second))
@@ -92,19 +92,18 @@ func Setup(db *sql.DB, cfg *config.Config, log zerolog.Logger) *gin.Engine {
 	v1 := r.Group("/api/v1")
 
 	// Auth (public)
+	// Normal auth traffic gets 20 requests per minute. The endpoints that
+	// create a session (register, login) get a stricter 5 per minute limit.
 	a := v1.Group("/auth")
 	{
-		publicRateLimiter := middleware.NewRateLimiter(20, time.Minute)
-		a.Use(publicRateLimiter.Limit())
+		publicLimiter := middleware.NewRateLimiter(20, time.Minute).Limit()
+		strictLimiter := middleware.NewRateLimiter(5, time.Minute).Limit()
 
-		strictLimiter := middleware.NewRateLimiter(5, time.Minute)
-		a.Use(strictLimiter.Limit())
-
-		a.POST("/register", authHandler.Register)
-		a.POST("/login", authHandler.Login)
-		a.POST("/refresh", authHandler.Refresh)
-		a.POST("/logout", authHandler.Logout)
-		a.GET("/me", authMW.RequireAuth(), authHandler.Me)
+		a.POST("/register", strictLimiter, authHandler.Register)
+		a.POST("/login", strictLimiter, authHandler.Login)
+		a.POST("/refresh", publicLimiter, authHandler.Refresh)
+		a.POST("/logout", publicLimiter, authHandler.Logout)
+		a.GET("/me", publicLimiter, authMW.RequireAuth(), authHandler.Me)
 	}
 
 	// Protected
@@ -169,11 +168,11 @@ func Setup(db *sql.DB, cfg *config.Config, log zerolog.Logger) *gin.Engine {
 		routers.GET("/:id/status", staffOnly, routerHandler.Status)
 	}
 
-	// M-Pesa
+	// M-Pesa (callback is public for server-to-server delivery)
+	v1.POST("/payments/mpesa/callback", mpesaHandler.Callback)
 	mpesa := protected.Group("/payments/mpesa")
 	{
-		mpesa.POST("/stkpush", mpesaHandler.STKPush)
-		mpesa.POST("/callback", mpesaHandler.Callback)
+		mpesa.POST("/stkpush", staffOnly, mpesaHandler.STKPush)
 	}
 
 	// RADIUS

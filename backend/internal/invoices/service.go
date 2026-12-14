@@ -21,14 +21,24 @@ type SubscriptionProvider interface {
 	Get(ctx context.Context, id uint64) (*models.Subscription, error)
 }
 
+// Store is the part of the invoice repository the service needs.
+type Store interface {
+	NextNumber(ctx context.Context) (string, error)
+	Create(ctx context.Context, inv *models.Invoice) (*models.Invoice, error)
+	GetByID(ctx context.Context, id uint64) (*models.Invoice, error)
+	GetBySubscription(ctx context.Context, subID uint64) (*models.Invoice, error)
+	List(ctx context.Context, customerID uint64, status string, limit, offset int) ([]*models.Invoice, int64, error)
+	MarkPaid(ctx context.Context, id uint64) error
+}
+
 // Service implements invoice business rules.
 type Service struct {
-	repo          *Repository
+	repo          Store
 	subscriptions SubscriptionProvider
 }
 
 // NewService creates an invoice service.
-func NewService(repo *Repository, subscriptions SubscriptionProvider) *Service {
+func NewService(repo Store, subscriptions SubscriptionProvider) *Service {
 	return &Service{repo: repo, subscriptions: subscriptions}
 }
 

@@ -2,6 +2,7 @@ package mikrotik_test
 
 import (
 	"context"
+	"os"
 	"testing"
 	"time"
 
@@ -10,8 +11,8 @@ import (
 )
 
 func TestConnectAndIdentity(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping integration test in short mode")
+	if testing.Short() || os.Getenv("MIKROTIK_TEST_HOST") == "" {
+		t.Skip("skipping integration test (set MIKROTIK_TEST_HOST to run)")
 	}
 	client := mikrotik.NewClient("127.0.0.1", "admin", "password", 5*time.Second)
 	identity, version, err := client.TestConnection(context.Background())
@@ -21,8 +22,8 @@ func TestConnectAndIdentity(t *testing.T) {
 }
 
 func TestUserLifecycle(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping integration test in short mode")
+	if testing.Short() || os.Getenv("MIKROTIK_TEST_HOST") == "" {
+		t.Skip("skipping integration test (set MIKROTIK_TEST_HOST to run)")
 	}
 	client := mikrotik.NewClient("127.0.0.1", "admin", "password", 5*time.Second)
 	userService := mikrotik.NewUserService(client)

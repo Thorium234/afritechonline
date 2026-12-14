@@ -4,6 +4,8 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/md5"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -62,7 +64,7 @@ type STKPushResponse struct {
 // CallbackPayload represents an M-Pesa callback payload.
 type CallbackPayload struct {
 	Body struct {
-		stkCallback struct {
+		StkCallback struct {
 			MerchantRequestID string `json:"merchant_request_id"`
 			CheckoutRequestID string `json:"checkout_request_id"`
 			ResultCode        int    `json:"result_code"`
@@ -143,26 +145,25 @@ func (c *Client) ParseCallback(body []byte) (*models.Payment, error) {
 		return nil, err
 	}
 
-	resultCode := payload.Body.stkCallback.ResultCode
+	resultCode := payload.Body.StkCallback.ResultCode
 	status := payments.StatusCompleted
 	if resultCode != 0 {
 		status = payments.StatusFailed
 	}
 
-	// Extract metadata
-	var mpesaReceipt string
-	for _, item := range payload.Body.stkCallback.CallbackMetadata.Item {
+	// Extract metadata (receipt number retained for logging only).
+	for _, item := range payload.Body.StkCallback.CallbackMetadata.Item {
 		switch item.Name {
 		case "PhoneNumber":
 			_ = fmt.Sprintf("%v", item.Value)
 		case "MpesaReceiptNumber":
-			mpesaReceipt = fmt.Sprintf("%v", item.Value)
+			_ = fmt.Sprintf("%v", item.Value)
 		}
 	}
 
 	return &models.Payment{
 		Method:    payments.PaymentMethodMPesa,
-		Reference: mpesaReceipt,
+		Reference: payload.Body.StkCallback.CheckoutRequestID,
 		Status:    status,
 	}, nil
 }
@@ -172,13 +173,13 @@ func (c *Client) getAccessToken(ctx context.Context) (string, error) {
 		return c.accessToken, nil
 	}
 
-	url := fmt.Sprintf("%s/oauth/v1/generate?grant_type=client_credentials&client_id=%s&client_secret=%s",
-		c.getBaseURL(), c.config.ConsumerKey, c.config.ConsumerSecret)
+	url := fmt.Sprintf("%s/oauth/v1/generate?grant_type=client_credentials", c.getBaseURL())
 
 	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
 	if err != nil {
 		return "", err
 	}
+	req.SetBasicAuth(c.config.ConsumerKey, c.config.ConsumerSecret)
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
@@ -210,6 +211,6 @@ func (c *Client) getBaseURL() string {
 func generateSTKPassword(shortcode, passkey string) (string, string) {
 	timestamp := time.Now().Format("20060102150405")
 	data := shortcode + passkey + timestamp
-	hash := md5.Sum([]byte(data))
-	return hex.EncodeToString(hash[:]), timestamp
+	hash := sha256.Sum256([]byte(data))
+	return base64.StdEncoding.EncodeToString(hash[:]), timestamp
 }

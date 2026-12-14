@@ -133,7 +133,6 @@ func TestServiceUpdate(t *testing.T) {
 	existing := &models.Customer{ID: 1, FullName: "Old Name", Phone: "254712345678", Username: "old"}
 	updated := &models.Customer{ID: 1, FullName: "New Name", Phone: "254712345678", Username: "old"}
 
-	repo.On("GetByID", mock.Anything, uint64(1)).Return(existing, nil)
 	repo.On("Update", mock.Anything, existing).Return(updated, nil)
 
 	c, err := svc.Update(context.Background(), existing)

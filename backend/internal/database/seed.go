@@ -29,7 +29,8 @@ func Seed(db *sql.DB) error {
 			return err
 		}
 		_, err = db.Exec(`INSERT INTO users (username, email, password_hash, role)
-			VALUES (?, ?, ?, ?)`,
+			VALUES (?, ?, ?, ?)
+			ON DUPLICATE KEY UPDATE id = id`,
 			"admin", "admin@afritech.online", string(hash), models.RoleSuperAdmin)
 		if err != nil {
 			return fmt.Errorf("seed admin: %w", err)

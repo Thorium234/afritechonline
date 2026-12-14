@@ -52,7 +52,7 @@ func TestHashRefreshToken(t *testing.T) {
 	h1 := HashRefreshToken("my-token")
 	h2 := HashRefreshToken("my-token")
 	assert.Equal(t, h1, h2, "same input must produce same hash")
-	assert.Len(t, h1, 44, "SHA-256 base64 raw URL is 44 chars")
+	assert.Len(t, h1, 43, "SHA-256 base64 raw URL is 43 chars")
 }
 
 func TestClaimsExpiration(t *testing.T) {
@@ -71,8 +71,8 @@ func TestTokenSignedWithHMAC(t *testing.T) {
 	token, err := mgr.IssueAccessToken(1, "STAFF", "carol")
 	require.NoError(t, err)
 
-	parsed, err := jwt.ParseWithClaims(token, &Claims{}, func(t *jwt.Token) (interface{}, error) {
-		_, ok := t.Method.(*jwt.SigningMethodHMAC)
+	parsed, err := jwt.ParseWithClaims(token, &Claims{}, func(tok *jwt.Token) (interface{}, error) {
+		_, ok := tok.Method.(*jwt.SigningMethodHMAC)
 		assert.True(t, ok, "expected HMAC signing method")
 		return []byte("test-secret"), nil
 	})

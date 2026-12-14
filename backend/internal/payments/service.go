@@ -40,16 +40,33 @@ type SubscriptionService interface {
 // ErrInvalidState indicates a payment cannot be completed in its current state.
 var ErrInvalidState = errors.New("invalid payment state")
 
+// Tx is the transaction handle the service needs.
+type Tx interface {
+	Commit() error
+	Rollback() error
+}
+
+// PaymentStore is the part of the payment repository the service needs.
+type PaymentStore interface {
+	Create(ctx context.Context, p *models.Payment) (*models.Payment, error)
+	GetByID(ctx context.Context, id uint64) (*models.Payment, error)
+	List(ctx context.Context, customerID uint64, status string, limit, offset int) ([]*models.Payment, int64, error)
+	MarkCompleted(ctx context.Context, id uint64) error
+	MarkFailed(ctx context.Context, id uint64) error
+	Begin(ctx context.Context) (Tx, error)
+	WithTx(tx Tx) PaymentStore
+}
+
 // Service orchestrates payment recording and completion.
 // Completion is idempotent and activates the associated subscription exactly once.
 type Service struct {
-	repo          *Repository
+	repo          PaymentStore
 	invoices      InvoiceService
 	subscriptions SubscriptionService
 }
 
 // NewService creates a payment service.
-func NewService(repo *Repository, invoices InvoiceService, subscriptions SubscriptionService) *Service {
+func NewService(repo PaymentStore, invoices InvoiceService, subscriptions SubscriptionService) *Service {
 	return &Service{repo: repo, invoices: invoices, subscriptions: subscriptions}
 }
 

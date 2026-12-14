@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useEffect } from 'react'
 
 export type ToastType = 'success' | 'error' | 'warning' | 'info'
 
@@ -17,11 +17,11 @@ function notifyListeners() {
 }
 
 export function useToast() {
-  const [, setToasts] = useState<Toast[]>([])
-
   const subscribe = useCallback((listener: (toasts: Toast[]) => void) => {
     listeners.add(listener)
-    return () => listeners.delete(listener)
+    return () => {
+      listeners.delete(listener)
+    }
   }, [])
 
   const show = useCallback((message: string, type: ToastType = 'info', duration = 4000) => {
@@ -64,9 +64,7 @@ export function ToastContainer() {
   const [toastList, setToastList] = useState<Toast[]>([])
   const { subscribe, dismiss } = useToast()
 
-  useState(() => {
-    return subscribe(setToastList)
-  }, [subscribe])
+  useEffect(() => subscribe(setToastList), [subscribe])
 
   return (
     <div className="fixed bottom-4 right-4 z-50 space-y-2 max-w-md">

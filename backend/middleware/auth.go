@@ -1,26 +1,31 @@
 package middleware
 
 import (
+	"context"
 	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/Thorium234/afritechonline/backend/internal/models"
-	"github.com/Thorium234/afritechonline/backend/internal/users"
 	"github.com/Thorium234/afritechonline/backend/pkg/response"
 	"github.com/Thorium234/afritechonline/backend/pkg/token"
 )
+
+// UserStore is the part of the user repository the auth middleware needs.
+type UserStore interface {
+	GetByID(ctx context.Context, id uint64) (*models.User, error)
+}
 
 // AuthMiddleware authenticates requests via a Bearer access token.
 // It loads the full user into the request context.
 type AuthMiddleware struct {
 	tokens *token.Manager
-	users  *users.Repository
+	users  UserStore
 }
 
 // NewAuthMiddleware creates the auth middleware.
-func NewAuthMiddleware(tokens *token.Manager, users *users.Repository) *AuthMiddleware {
+func NewAuthMiddleware(tokens *token.Manager, users UserStore) *AuthMiddleware {
 	return &AuthMiddleware{tokens: tokens, users: users}
 }
 

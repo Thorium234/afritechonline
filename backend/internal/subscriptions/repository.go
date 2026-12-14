@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"time"
 
 	"github.com/Thorium234/afritechonline/backend/internal/models"
 )
@@ -120,7 +121,7 @@ func (r *Repository) GetActiveForCustomer(ctx context.Context, customerID uint64
 }
 
 // ListExpired returns the IDs of ACTIVE subscriptions that have passed a cut-off time.
-func (r *Repository) ListExpired(ctx context.Context, cutoff interface{}) ([]uint64, error) {
+func (r *Repository) ListExpired(ctx context.Context, cutoff time.Time) ([]uint64, error) {
 	rows, err := r.db.QueryContext(ctx,
 		`SELECT id FROM subscriptions WHERE status = 'ACTIVE' AND expiry_date <= ?`, cutoff)
 	if err != nil {

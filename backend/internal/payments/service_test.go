@@ -2,14 +2,17 @@ package payments
 
 import (
 	"context"
-	"database/sql"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/Thorium234/afritechonline/backend/internal/models"
 )
+
+type fakeTx struct{}
+
+func (fakeTx) Commit() error   { return nil }
+func (fakeTx) Rollback() error { return nil }
 
 type MockPaymentRepo struct {
 	mock.Mock
@@ -49,18 +52,18 @@ func (m *MockPaymentRepo) MarkFailed(ctx context.Context, id uint64) error {
 	return args.Error(0)
 }
 
-func (m *MockPaymentRepo) Begin(ctx context.Context) (*sql.Tx, error) {
+func (m *MockPaymentRepo) Begin(ctx context.Context) (Tx, error) {
 	args := m.Called(ctx)
 	if args.Get(0) != nil {
-		return args.Get(0).(*sql.Tx), args.Error(1)
+		return args.Get(0).(Tx), args.Error(1)
 	}
 	return nil, args.Error(1)
 }
 
-func (m *MockPaymentRepo) WithTx(tx *sql.Tx) *Repository {
+func (m *MockPaymentRepo) WithTx(tx Tx) PaymentStore {
 	args := m.Called(tx)
 	if args.Get(0) != nil {
-		return args.Get(0).(*Repository)
+		return args.Get(0).(PaymentStore)
 	}
 	return nil
 }
@@ -113,7 +116,7 @@ func TestServiceComplete(t *testing.T) {
 	subscription := &models.Subscription{ID: 20, CustomerID: 1, Status: StatusPending}
 
 	repo.On("GetByID", mock.Anything, uint64(1)).Return(payment, nil)
-	repo.On("Begin", mock.Anything).Return(&sql.Tx{}, nil)
+	repo.On("Begin", mock.Anything).Return(fakeTx{}, nil)
 	repo.On("WithTx", mock.Anything).Return(repo)
 	repo.On("MarkCompleted", mock.Anything, uint64(1)).Return(nil)
 	invSvc.On("Get", mock.Anything, uint64(10)).Return(invoice, nil)

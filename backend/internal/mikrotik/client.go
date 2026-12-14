@@ -36,7 +36,7 @@ func (c *Client) Connect(ctx context.Context) (*ssh.Session, error) {
 		Timeout:         c.timeout,
 	}
 
-	addr := net.JoinHostPort(c.host, fmt.Sprintf("%d", 8728))
+	addr := net.JoinHostPort(c.host, "22")
 	sshClient, err := ssh.Dial("tcp", addr, cfg)
 	if err != nil {
 		return nil, fmt.Errorf("ssh handshake: %w", err)
@@ -132,14 +132,18 @@ func trimAfter(s, delim string) string {
 	if idx := indexOf(s, delim); idx >= 0 {
 		s = s[idx+len(delim):]
 	}
-	var b []rune
-	for _, r := range s {
-		if r != ' ' && r != '\t' {
-			break
-		}
-		b = append(b, r)
+	// skip leading whitespace
+	i := 0
+	for i < len(s) && (s[i] == ' ' || s[i] == '\t') {
+		i++
 	}
-	return string(b)
+	s = s[i:]
+	// collect until whitespace/newline
+	end := 0
+	for end < len(s) && s[end] != ' ' && s[end] != '\t' && s[end] != '\n' && s[end] != '\r' {
+		end++
+	}
+	return s[:end]
 }
 
 func trimVersion(s string) string {

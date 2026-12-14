@@ -151,11 +151,12 @@ func (r *Repository) MarkFailed(ctx context.Context, id uint64) error {
 }
 
 // Begin starts a transaction.
-func (r *Repository) Begin(ctx context.Context) (*sql.Tx, error) {
+func (r *Repository) Begin(ctx context.Context) (Tx, error) {
 	return r.db.BeginTx(ctx, nil)
 }
 
 // WithTx returns a repository bound to the provided transaction.
-func (r *Repository) WithTx(tx *sql.Tx) *Repository {
-	return &Repository{db: r.db, tx: tx}
+func (r *Repository) WithTx(tx Tx) PaymentStore {
+	sqlTx, _ := tx.(*sql.Tx)
+	return &Repository{db: r.db, tx: sqlTx}
 }

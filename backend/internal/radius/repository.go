@@ -85,6 +85,25 @@ func (r *Repository) Delete(ctx context.Context, username string) error {
 	return nil
 }
 
+// List returns all RADIUS users, ordered by username.
+func (r *Repository) List(ctx context.Context) ([]*models.RadiusUser, error) {
+	rows, err := r.db.QueryContext(ctx, `SELECT `+radiusUserCols+` FROM radius_users ORDER BY username`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	users := make([]*models.RadiusUser, 0)
+	for rows.Next() {
+		u, err := scanRadiusUser(rows)
+		if err != nil {
+			return nil, err
+		}
+		users = append(users, u)
+	}
+	return users, rows.Err()
+}
+
 // ListExpired returns usernames that have expired.
 func (r *Repository) ListExpired(ctx context.Context) ([]string, error) {
 	rows, err := r.db.QueryContext(ctx, `SELECT username FROM radius_users WHERE expiry_date IS NOT NULL AND expiry_date <= ?`, time.Now())

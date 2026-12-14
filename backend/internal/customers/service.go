@@ -12,13 +12,22 @@ import (
 // ErrDuplicate indicates a phone or username already exists.
 var ErrDuplicate = errors.New("duplicate customer")
 
+// Store is the part of the customer repository the service needs.
+type Store interface {
+	Create(ctx context.Context, c *models.Customer) (*models.Customer, error)
+	List(ctx context.Context, search string, limit, offset int) ([]*models.Customer, int64, error)
+	GetByID(ctx context.Context, id uint64) (*models.Customer, error)
+	Update(ctx context.Context, c *models.Customer) (*models.Customer, error)
+	Delete(ctx context.Context, id uint64) error
+}
+
 // Service wraps the repository with business rules and error mapping.
 type Service struct {
-	repo *Repository
+	repo Store
 }
 
 // NewService creates a customer service.
-func NewService(repo *Repository) *Service {
+func NewService(repo Store) *Service {
 	return &Service{repo: repo}
 }
 
