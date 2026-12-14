@@ -20,6 +20,7 @@ import (
 	"github.com/Thorium234/afritechonline/backend/internal/radius"
 	"github.com/Thorium234/afritechonline/backend/internal/reports"
 	"github.com/Thorium234/afritechonline/backend/internal/subscriptions"
+	"github.com/Thorium234/afritechonline/backend/internal/tuma"
 	"github.com/Thorium234/afritechonline/backend/internal/users"
 	"github.com/Thorium234/afritechonline/backend/middleware"
 	"github.com/Thorium234/afritechonline/backend/pkg/token"
@@ -69,6 +70,10 @@ func Setup(db *sql.DB, cfg *config.Config, log zerolog.Logger) *gin.Engine {
 	radiusService := radius.NewService(radiusRepo)
 	mpesaClient := mpesa.NewClient(&mpesa.Config{})
 	mpesaService := mpesa.NewService(mpesaClient, paymentRepo, invoiceRepo, subscriptionService)
+	tumaCredsRepo := tuma.NewCredentialsRepository(db)
+	tumaClient := tuma.NewClient(&tuma.Config{BaseURL: "https://api.tuma.co.ke", CallbackURL: cfg.BaseURL + "/api/v1/payments/tuma/callback"})
+	tumaService := tuma.NewService(tumaClient, tumaCredsRepo, paymentRepo, invoiceRepo, subscriptionService, cfg.BaseURL+"/api/v1/payments/tuma/callback")
+	tumaHandler := tuma.NewHandler(tumaService)
 	reportsRepo := reports.New(db)
 	reportsService := reports.NewService(reportsRepo)
 
@@ -173,6 +178,16 @@ func Setup(db *sql.DB, cfg *config.Config, log zerolog.Logger) *gin.Engine {
 	mpesa := protected.Group("/payments/mpesa")
 	{
 		mpesa.POST("/stkpush", staffOnly, mpesaHandler.STKPush)
+	}
+
+	// Tuma (callback is public for server-to-server delivery)
+	v1.POST("/payments/tuma/callback", tumaHandler.Callback)
+	tuma := protected.Group("/payments/tuma")
+	{
+		tuma.GET("/credentials", staffOnly, tumaHandler.GetCredentials)
+		tuma.POST("/credentials", staffOnly, tumaHandler.SaveCredentials)
+		tuma.POST("/test", staffOnly, tumaHandler.TestConnection)
+		tuma.POST("/stkpush", staffOnly, tumaHandler.STKPush)
 	}
 
 	// RADIUS

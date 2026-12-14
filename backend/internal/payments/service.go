@@ -23,6 +23,7 @@ const (
 	PaymentMethodMPesa  = "MPESA"
 	PaymentMethodCard   = "CARD"
 	PaymentMethodOther  = "OTHER"
+	PaymentMethodTuma   = "TUMA"
 )
 
 // InvoiceService marks invoices paid and fetches them.

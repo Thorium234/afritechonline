@@ -79,7 +79,7 @@ export interface Invoice {
 }
 
 export type PaymentStatus = 'PENDING' | 'COMPLETED' | 'FAILED' | 'CANCELLED'
-export type PaymentMethod = 'MANUAL' | 'MPESA' | 'CARD' | 'OTHER'
+export type PaymentMethod = 'MANUAL' | 'MPESA' | 'CARD' | 'OTHER' | 'TUMA'
 
 export interface Payment {
   id: number
