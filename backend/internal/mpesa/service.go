@@ -2,6 +2,8 @@ package mpesa
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 
 	"github.com/Thorium234/afritechonline/backend/internal/models"
@@ -12,9 +14,17 @@ import (
 // Service orchestrates M-Pesa operations.
 type Service struct {
 	client   *Client
+	creds    CredentialsStore
 	payments PaymentRepository
 	invoices InvoiceRepository
 	subs     SubscriptionRepository
+}
+
+// Status describes the current M-Pesa setup.
+type Status struct {
+	Configured  bool            `json:"configured"`
+	Environment string          `json:"environment"`
+	Credentials CredentialState `json:"credentials"`
 }
 
 // PaymentRepository is a minimal interface for payment operations.
@@ -38,32 +48,62 @@ type SubscriptionRepository interface {
 }
 
 // NewService creates an M-Pesa service.
-func NewService(client *Client, payments PaymentRepository, invoices InvoiceRepository, subs SubscriptionRepository) *Service {
-	return &Service{client: client, payments: payments, invoices: invoices, subs: subs}
+func NewService(client *Client, creds CredentialsStore, payments PaymentRepository, invoices InvoiceRepository, subs SubscriptionRepository) *Service {
+	return &Service{client: client, creds: creds, payments: payments, invoices: invoices, subs: subs}
 }
 
-// Configured reports whether the gateway can send STK push requests.
-func (s *Service) Configured() bool {
-	return s.client.Configured()
+// loadCredentials copies saved credentials into the client. When nothing is
+// saved yet, the values from config stay in place.
+func (s *Service) loadCredentials(ctx context.Context) error {
+	if s.creds == nil {
+		return nil
+	}
+	c, err := s.creds.Get(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	s.client.SetCredentials(c.ConsumerKey, c.ConsumerSecret, c.Shortcode, c.Passkey)
+	return nil
 }
 
-// CredentialState reports which credential values are set.
-func (s *Service) CredentialState() CredentialState {
-	return s.client.CredentialState()
+// Configure stores credentials and updates the client. No restart is needed.
+func (s *Service) Configure(ctx context.Context, key, secret, shortcode, passkey string) error {
+	if s.creds != nil {
+		if err := s.creds.Save(ctx, key, secret, shortcode, passkey); err != nil {
+			return err
+		}
+	}
+	s.client.SetCredentials(key, secret, shortcode, passkey)
+	return nil
 }
 
-// TestConnection fetches a token with the current credentials.
+// Status reports which values are set and whether the gateway is ready.
+func (s *Service) Status(ctx context.Context) Status {
+	_ = s.loadCredentials(ctx)
+	return Status{
+		Configured:  s.client.Configured(),
+		Environment: s.client.Environment(),
+		Credentials: s.client.CredentialState(),
+	}
+}
+
+// TestConnection fetches a token with the saved credentials.
 func (s *Service) TestConnection(ctx context.Context) error {
+	if err := s.loadCredentials(ctx); err != nil {
+		return err
+	}
 	return s.client.Authenticate(ctx)
-}
-
-// Environment returns the gateway environment, "sandbox" or "production".
-func (s *Service) Environment() string {
-	return s.client.Environment()
 }
 
 // STKPush initiates an STK Push payment request and records a pending payment.
 func (s *Service) STKPush(ctx context.Context, invoiceID uint64, phoneNumber string, amount float64) (*STKPushResponse, error) {
+	if err := s.loadCredentials(ctx); err != nil {
+		return nil, err
+	}
+
 	inv, err := s.invoices.GetByID(ctx, invoiceID)
 	if err != nil {
 		return nil, err

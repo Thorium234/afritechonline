@@ -33,7 +33,7 @@ func TestGetAccessTokenFailsWithoutCredentials(t *testing.T) {
 
 func TestGetAccessTokenAfterSetCredentialsKeepsConfiguredCheck(t *testing.T) {
 	client := NewClient(&Config{ConsumerKey: "key", ConsumerSecret: "secret"})
-	client.SetCredentials("", "")
+	client.SetCredentials("", "", "", "")
 
 	_, err := client.getAccessToken(context.Background())
 

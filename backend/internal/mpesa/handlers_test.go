@@ -2,6 +2,7 @@ package mpesa
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -80,7 +81,7 @@ func (f *fakeSubRepo) Activate(ctx context.Context, subID uint64) (*models.Subsc
 func testHandlerWithClient(client *Client, secret string) (*Handler, *fakePaymentRepo, *fakeInvoiceRepo) {
 	pay := newFakePaymentRepo()
 	inv := &fakeInvoiceRepo{}
-	svc := NewService(client, pay, inv, &fakeSubRepo{})
+	svc := NewService(client, nil, pay, inv, &fakeSubRepo{})
 	return NewHandler(svc, secret), pay, inv
 }
 
@@ -293,6 +294,61 @@ func TestMpesaTestConnectionFetchesTokenWithCurrentCredentials(t *testing.T) {
 
 	w := performMpesaRequest(h, http.MethodPost, "/api/v1/payments/mpesa/test", "", h.TestConnection)
 
+	assert.Equal(t, http.StatusOK, w.Code)
+	assert.Contains(t, w.Body.String(), "connection successful")
+	assert.Equal(t, "key", gotKey)
+	assert.Equal(t, "secret", gotSecret)
+}
+
+type fakeCredsStore struct {
+	saved     *StoredCredentials
+	saveCalls int
+}
+
+func (f *fakeCredsStore) Get(ctx context.Context) (*StoredCredentials, error) {
+	if f.saved == nil {
+		return nil, sql.ErrNoRows
+	}
+	return f.saved, nil
+}
+
+func (f *fakeCredsStore) Save(ctx context.Context, key, secret, shortcode, passkey string) error {
+	f.saveCalls++
+	f.saved = &StoredCredentials{ConsumerKey: key, ConsumerSecret: secret, Shortcode: shortcode, Passkey: passkey}
+	return nil
+}
+
+func TestMpesaSaveCredentialsThenStatusAndTest(t *testing.T) {
+	client := NewClient(&Config{})
+	store := &fakeCredsStore{}
+	var gotKey, gotSecret string
+	client.httpClient = &http.Client{Transport: roundTripperFunc(func(r *http.Request) (*http.Response, error) {
+		gotKey, gotSecret, _ = r.BasicAuth()
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Header:     make(http.Header),
+			Body:       io.NopCloser(strings.NewReader(`{"access_token":"token-1","expires_in":3599}`)),
+		}, nil
+	})}
+	svc := NewService(client, store, newFakePaymentRepo(), &fakeInvoiceRepo{}, &fakeSubRepo{})
+	h := NewHandler(svc, "topsecret")
+
+	saved := `{"consumer_key":"key","consumer_secret":"secret","shortcode":"174379","passkey":"passkey"}`
+	w := performMpesaRequest(h, http.MethodPost, "/api/v1/payments/mpesa/credentials", saved, h.SaveCredentials)
+	assert.Equal(t, http.StatusOK, w.Code)
+	assert.Equal(t, 1, store.saveCalls)
+
+	w = performMpesaRequest(h, http.MethodGet, "/api/v1/payments/mpesa/status", "", h.Status)
+	assert.Equal(t, http.StatusOK, w.Code)
+	var body statusBody
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
+	assert.True(t, body.Data.Configured)
+	assert.True(t, body.Data.Credentials.ConsumerKey)
+	assert.True(t, body.Data.Credentials.ConsumerSecret)
+	assert.True(t, body.Data.Credentials.Shortcode)
+	assert.True(t, body.Data.Credentials.Passkey)
+
+	w = performMpesaRequest(h, http.MethodPost, "/api/v1/payments/mpesa/test", "", h.TestConnection)
 	assert.Equal(t, http.StatusOK, w.Code)
 	assert.Contains(t, w.Body.String(), "connection successful")
 	assert.Equal(t, "key", gotKey)

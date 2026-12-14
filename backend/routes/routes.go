@@ -78,7 +78,8 @@ func Setup(db *sql.DB, cfg *config.Config, log zerolog.Logger) *gin.Engine {
 		Environment:    cfg.MPesaEnvironment,
 		CallbackURL:    mpesaCallbackURL,
 	})
-	mpesaService := mpesa.NewService(mpesaClient, paymentRepo, invoiceRepo, subscriptionService)
+	mpesaCredsRepo := mpesa.NewCredentialsRepository(db)
+	mpesaService := mpesa.NewService(mpesaClient, mpesaCredsRepo, paymentRepo, invoiceRepo, subscriptionService)
 	tumaCredsRepo := tuma.NewCredentialsRepository(db)
 	tumaCallbackURL := callbackURL(cfg.BaseURL+"/api/v1/payments/tuma/callback", cfg.TumaCallbackSecret)
 	tumaClient := tuma.NewClient(&tuma.Config{BaseURL: "https://api.tuma.co.ke", CallbackURL: tumaCallbackURL})
@@ -199,6 +200,7 @@ func Setup(db *sql.DB, cfg *config.Config, log zerolog.Logger) *gin.Engine {
 	mpesa := protected.Group("/payments/mpesa")
 	{
 		mpesa.GET("/status", staffOnly, mpesaHandler.Status)
+		mpesa.POST("/credentials", staffOnly, mpesaHandler.SaveCredentials)
 		mpesa.POST("/test", staffOnly, mpesaHandler.TestConnection)
 		mpesa.POST("/stkpush", staffOnly, mpesaHandler.STKPush)
 	}

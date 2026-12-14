@@ -43,9 +43,46 @@ export default function SettingsPage() {
   const [error, setError] = useState('')
 
   const [mpesa, setMpesa] = useState<MpesaStatus | null>(null)
+  const [mpesaKey, setMpesaKey] = useState('')
+  const [mpesaSecret, setMpesaSecret] = useState('')
+  const [mpesaShortcodeValue, setMpesaShortcodeValue] = useState('')
+  const [mpesaPasskey, setMpesaPasskey] = useState('')
+  const [mpesaSaving, setMpesaSaving] = useState(false)
   const [mpesaTesting, setMpesaTesting] = useState(false)
   const [mpesaMessage, setMpesaMessage] = useState('')
   const [mpesaError, setMpesaError] = useState('')
+
+  async function loadMpesa() {
+    try {
+      setMpesa(await api.get<MpesaStatus>('/api/v1/payments/mpesa/status'))
+    } catch {
+      // Keep the last known state.
+    }
+  }
+
+  async function saveMpesa() {
+    setMpesaSaving(true)
+    setMpesaMessage('')
+    setMpesaError('')
+    try {
+      await api.post('/api/v1/payments/mpesa/credentials', {
+        consumer_key: mpesaKey,
+        consumer_secret: mpesaSecret,
+        shortcode: mpesaShortcodeValue,
+        passkey: mpesaPasskey,
+      })
+      setMpesaKey('')
+      setMpesaSecret('')
+      setMpesaShortcodeValue('')
+      setMpesaPasskey('')
+      setMpesaMessage('M-Pesa credentials saved. They are used at once.')
+      await loadMpesa()
+    } catch (err) {
+      setMpesaError(err instanceof Error ? err.message : 'Failed to save credentials')
+    } finally {
+      setMpesaSaving(false)
+    }
+  }
 
   useEffect(() => {
     let mounted = true
@@ -57,9 +94,7 @@ export default function SettingsPage() {
         setMaskedKey(c.api_key || '')
       }
     }).catch(() => {})
-    api.get<MpesaStatus>('/api/v1/payments/mpesa/status').then((s) => {
-      if (mounted) setMpesa(s)
-    }).catch(() => {})
+    loadMpesa()
     return () => { mounted = false }
   }, [])
 
@@ -208,7 +243,7 @@ export default function SettingsPage() {
         <div className="card p-5">
           <div className="text-sm font-semibold mb-2">M-Pesa payment gateway</div>
           <p className="text-sm text-[var(--text-dim)] mb-4">
-            The server reads these values from its settings. The test uses the values loaded now and needs no restart.
+            Paste the four values once. They are stored on the server and used at once, with no restart.
           </p>
 
           <div className="mb-1 flex items-center justify-between text-sm">
@@ -242,21 +277,72 @@ export default function SettingsPage() {
           )}
           {mpesa && !mpesa.configured && (
             <div className="mb-3 text-sm" style={{ color: 'var(--warning)' }}>
-              M-Pesa is not ready. Add the missing values to the server settings.
+              M-Pesa is not ready. Add the missing values below.
             </div>
           )}
 
-          {mpesaMessage && <div className="text-sm text-[#6fdc8c] mb-2">{mpesaMessage}</div>}
-          {mpesaError && <div className="text-sm text-[#f87171] mb-2">{mpesaError}</div>}
-
-          <button
-            type="button"
-            onClick={testMpesa}
-            disabled={mpesaTesting || mpesa === null}
-            className="btn btn-secondary btn-sm"
-          >
-            {mpesaTesting ? 'Testing...' : 'Test connection'}
-          </button>
+          <div className="space-y-3">
+            <div>
+              <label className="text-xs text-[var(--text-mute)] block mb-1">Consumer key</label>
+              <input
+                type="password"
+                value={mpesaKey}
+                onChange={(e) => setMpesaKey(e.target.value)}
+                placeholder={mpesa?.credentials?.consumer_key ? 'Saved - paste to replace' : 'Paste your consumer key'}
+                className="w-full px-3 py-2 rounded-md border border-[var(--border)] bg-[var(--bg-elev)] text-sm"
+              />
+            </div>
+            <div>
+              <label className="text-xs text-[var(--text-mute)] block mb-1">Consumer secret</label>
+              <input
+                type="password"
+                value={mpesaSecret}
+                onChange={(e) => setMpesaSecret(e.target.value)}
+                placeholder={mpesa?.credentials?.consumer_secret ? 'Saved - paste to replace' : 'Paste your consumer secret'}
+                className="w-full px-3 py-2 rounded-md border border-[var(--border)] bg-[var(--bg-elev)] text-sm"
+              />
+            </div>
+            <div>
+              <label className="text-xs text-[var(--text-mute)] block mb-1">Shortcode</label>
+              <input
+                type="text"
+                value={mpesaShortcodeValue}
+                onChange={(e) => setMpesaShortcodeValue(e.target.value)}
+                placeholder={mpesa?.credentials?.shortcode ? 'Saved - paste to replace' : 'For example 174379'}
+                className="w-full px-3 py-2 rounded-md border border-[var(--border)] bg-[var(--bg-elev)] text-sm"
+              />
+            </div>
+            <div>
+              <label className="text-xs text-[var(--text-mute)] block mb-1">Passkey</label>
+              <input
+                type="password"
+                value={mpesaPasskey}
+                onChange={(e) => setMpesaPasskey(e.target.value)}
+                placeholder={mpesa?.credentials?.passkey ? 'Saved - paste to replace' : 'Paste your passkey'}
+                className="w-full px-3 py-2 rounded-md border border-[var(--border)] bg-[var(--bg-elev)] text-sm"
+              />
+            </div>
+            {mpesaMessage && <div className="text-sm text-[#6fdc8c]">{mpesaMessage}</div>}
+            {mpesaError && <div className="text-sm text-[#f87171]">{mpesaError}</div>}
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={saveMpesa}
+                disabled={mpesaSaving || !mpesaKey || !mpesaSecret || !mpesaShortcodeValue || !mpesaPasskey}
+                className="btn btn-primary btn-sm"
+              >
+                {mpesaSaving ? 'Saving...' : 'Save credentials'}
+              </button>
+              <button
+                type="button"
+                onClick={testMpesa}
+                disabled={mpesaTesting || mpesa === null}
+                className="btn btn-secondary btn-sm"
+              >
+                {mpesaTesting ? 'Testing...' : 'Test connection'}
+              </button>
+            </div>
+          </div>
         </div>
       </div>
     </div>

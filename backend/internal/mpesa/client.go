@@ -51,11 +51,13 @@ func NewClient(config *Config) *Client {
 }
 
 // SetCredentials updates the credentials and clears the cached token.
-func (c *Client) SetCredentials(consumerKey, consumerSecret string) {
+func (c *Client) SetCredentials(consumerKey, consumerSecret, shortcode, passkey string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.config.ConsumerKey = consumerKey
 	c.config.ConsumerSecret = consumerSecret
+	c.config.Shortcode = shortcode
+	c.config.Passkey = passkey
 	c.accessToken = ""
 	c.tokenExpires = time.Time{}
 }

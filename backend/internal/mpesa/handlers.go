@@ -23,11 +23,28 @@ func NewHandler(service *Service, callbackSecret string) *Handler {
 
 // Status reports whether M-Pesa is ready to send STK push requests.
 func (h *Handler) Status(c *gin.Context) {
-	c.JSON(http.StatusOK, gin.H{"data": gin.H{
-		"configured":  h.service.Configured(),
-		"environment": h.service.Environment(),
-		"credentials": h.service.CredentialState(),
-	}})
+	c.JSON(http.StatusOK, gin.H{"data": h.service.Status(c.Request.Context())})
+}
+
+type credentialsRequest struct {
+	ConsumerKey    string `json:"consumer_key" binding:"required"`
+	ConsumerSecret string `json:"consumer_secret" binding:"required"`
+	Shortcode      string `json:"shortcode" binding:"required"`
+	Passkey        string `json:"passkey" binding:"required"`
+}
+
+// SaveCredentials stores the M-Pesa credentials. They are used at once.
+func (h *Handler) SaveCredentials(c *gin.Context) {
+	var req credentialsRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"message": "invalid request body", "status": http.StatusBadRequest}})
+		return
+	}
+	if err := h.service.Configure(c.Request.Context(), req.ConsumerKey, req.ConsumerSecret, req.Shortcode, req.Passkey); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": gin.H{"message": err.Error(), "status": http.StatusInternalServerError}})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"data": gin.H{"message": "credentials saved", "status": h.service.Status(c.Request.Context())}})
 }
 
 // TestConnection checks the current credentials without a server restart.
