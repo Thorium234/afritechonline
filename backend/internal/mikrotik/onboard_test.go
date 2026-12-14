@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -19,7 +20,7 @@ func TestBuildOnboardScriptUsesSimpleGetFetch(t *testing.T) {
 	// RouterOS v6 and v7 both support this plain GET fetch.
 	assert.Contains(t, script, "https://panel.example.com/api/v1/routers/register/token123?host=$address")
 	assert.Contains(t, script, "keep-result=no")
-	// No JSON body, POST flag, or quote escaping that older RouterOS rejects.
+	// No JSON body, POST flag, or custom headers that older RouterOS rejects.
 	assert.NotContains(t, script, "http-data")
 	assert.NotContains(t, script, "http-method")
 	assert.NotContains(t, script, "http-header-field")
@@ -27,6 +28,16 @@ func TestBuildOnboardScriptUsesSimpleGetFetch(t *testing.T) {
 	assert.Contains(t, script, "/ip cloud get public-address")
 	assert.Contains(t, script, "/ip cloud force-update")
 	assert.Contains(t, script, "/ip address find")
+}
+
+func TestBuildOnboardScriptFallsBackOnEmptyOrZeroAddress(t *testing.T) {
+	script := BuildOnboardScript("https://panel.example.com", "tok")
+
+	// Both checks must reject an empty address and 0.0.0.0.
+	assert.Equal(t, 2, strings.Count(script, "[:len $address] = 0 || $address = "))
+	// The interface fallback must also skip 0.0.0.0.
+	assert.Contains(t, script, ":if ($ip != ")
+	assert.Equal(t, 3, strings.Count(script, "0.0.0.0"))
 }
 
 func TestOnboardCreatesPendingRouterWithToken(t *testing.T) {

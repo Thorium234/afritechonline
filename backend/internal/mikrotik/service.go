@@ -86,15 +86,16 @@ func BuildOnboardScript(baseURL, token string) string {
 # The router reports its public address and links itself.
 :local address ""
 :do { :set address [/ip cloud get public-address] } on-error={ :set address "" }
-:if ([:len $address] = 0) do={
+:if ([:len $address] = 0 || $address = "0.0.0.0") do={
   :do { /ip cloud force-update } on-error={ :put "" }
   :delay 3s
   :do { :set address [/ip cloud get public-address] } on-error={ :set address "" }
 }
-:if ([:len $address] = 0) do={
+:if ([:len $address] = 0 || $address = "0.0.0.0") do={
   :foreach i in=[/ip address find] do={
     :local a [/ip address get $i address]
-    :set address [:pick $a 0 [:find $a "/"]]
+    :local ip [:pick $a 0 [:find $a "/"]]
+    :if ($ip != "0.0.0.0") do={ :set address $ip }
   }
 }
 /tool fetch url="%s?host=$address" keep-result=no
