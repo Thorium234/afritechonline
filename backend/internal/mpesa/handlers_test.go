@@ -2,6 +2,8 @@ package mpesa
 
 import (
 	"context"
+	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -10,6 +12,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/Thorium234/afritechonline/backend/internal/models"
 	"github.com/Thorium234/afritechonline/backend/internal/payments"
@@ -74,11 +77,55 @@ func (f *fakeSubRepo) Activate(ctx context.Context, subID uint64) (*models.Subsc
 	return &models.Subscription{ID: subID, Status: "ACTIVE"}, nil
 }
 
-func testHandler(secret string) (*Handler, *fakePaymentRepo, *fakeInvoiceRepo) {
+func testHandlerWithClient(client *Client, secret string) (*Handler, *fakePaymentRepo, *fakeInvoiceRepo) {
 	pay := newFakePaymentRepo()
 	inv := &fakeInvoiceRepo{}
-	svc := NewService(NewClient(&Config{}), pay, inv, &fakeSubRepo{})
+	svc := NewService(client, pay, inv, &fakeSubRepo{})
 	return NewHandler(svc, secret), pay, inv
+}
+
+func testHandler(secret string) (*Handler, *fakePaymentRepo, *fakeInvoiceRepo) {
+	return testHandlerWithClient(NewClient(&Config{}), secret)
+}
+
+// roundTripperFunc is a test transport that answers without a network call.
+type roundTripperFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripperFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func configuredClient() *Client {
+	return NewClient(&Config{
+		ConsumerKey:    "key",
+		ConsumerSecret: "secret",
+		Shortcode:      "123456",
+		Passkey:        "passkey",
+		Environment:    "production",
+	})
+}
+
+func performMpesaRequest(h *Handler, method, target, body string, handle func(*gin.Context)) *httptest.ResponseRecorder {
+	gin.SetMode(gin.TestMode)
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(method, target, strings.NewReader(body))
+	if body != "" {
+		c.Request.Header.Set("Content-Type", "application/json")
+	}
+	handle(c)
+	return w
+}
+
+type statusBody struct {
+	Data struct {
+		Configured  bool   `json:"configured"`
+		Environment string `json:"environment"`
+		Credentials struct {
+			ConsumerKey    bool `json:"consumer_key"`
+			ConsumerSecret bool `json:"consumer_secret"`
+			Shortcode      bool `json:"shortcode"`
+			Passkey        bool `json:"passkey"`
+		} `json:"credentials"`
+	} `json:"data"`
 }
 
 const validCallbackBody = `{"Body":{"stkCallback":{"CheckoutRequestID":"ws_CO_123","ResultCode":0,"CallbackMetadata":{"Item":[{"Name":"Amount","Value":1500},{"Name":"AccountReference","Value":"INV-10"}]}}}}`
@@ -188,4 +235,82 @@ func TestMpesaCallbackRejectsWrongInvoiceReference(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, w.Code)
 	assert.Equal(t, 0, pay.completed)
 	assert.Equal(t, 0, inv.paid)
+}
+
+func TestMpesaStatusReportsEveryFieldWhenSet(t *testing.T) {
+	h, _, _ := testHandlerWithClient(configuredClient(), "topsecret")
+
+	w := performMpesaRequest(h, http.MethodGet, "/api/v1/payments/mpesa/status", "", h.Status)
+
+	assert.Equal(t, http.StatusOK, w.Code)
+	var body statusBody
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
+	assert.True(t, body.Data.Configured)
+	assert.Equal(t, "production", body.Data.Environment)
+	assert.True(t, body.Data.Credentials.ConsumerKey)
+	assert.True(t, body.Data.Credentials.ConsumerSecret)
+	assert.True(t, body.Data.Credentials.Shortcode)
+	assert.True(t, body.Data.Credentials.Passkey)
+}
+
+func TestMpesaStatusReportsMissingFields(t *testing.T) {
+	h, _, _ := testHandlerWithClient(NewClient(&Config{ConsumerKey: "key"}), "topsecret")
+
+	w := performMpesaRequest(h, http.MethodGet, "/api/v1/payments/mpesa/status", "", h.Status)
+
+	assert.Equal(t, http.StatusOK, w.Code)
+	var body statusBody
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
+	assert.False(t, body.Data.Configured)
+	assert.Equal(t, "sandbox", body.Data.Environment)
+	assert.True(t, body.Data.Credentials.ConsumerKey)
+	assert.False(t, body.Data.Credentials.ConsumerSecret)
+	assert.False(t, body.Data.Credentials.Shortcode)
+	assert.False(t, body.Data.Credentials.Passkey)
+}
+
+func TestMpesaTestConnectionReturns503WithoutCredentials(t *testing.T) {
+	h, _, _ := testHandler("topsecret")
+
+	w := performMpesaRequest(h, http.MethodPost, "/api/v1/payments/mpesa/test", "", h.TestConnection)
+
+	assert.Equal(t, http.StatusServiceUnavailable, w.Code)
+	assert.Contains(t, w.Body.String(), "mpesa credentials not configured")
+}
+
+func TestMpesaTestConnectionFetchesTokenWithCurrentCredentials(t *testing.T) {
+	client := configuredClient()
+	var gotKey, gotSecret string
+	client.httpClient = &http.Client{Transport: roundTripperFunc(func(r *http.Request) (*http.Response, error) {
+		gotKey, gotSecret, _ = r.BasicAuth()
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Header:     make(http.Header),
+			Body:       io.NopCloser(strings.NewReader(`{"access_token":"token-1","expires_in":3599}`)),
+		}, nil
+	})}
+	h, _, _ := testHandlerWithClient(client, "topsecret")
+
+	w := performMpesaRequest(h, http.MethodPost, "/api/v1/payments/mpesa/test", "", h.TestConnection)
+
+	assert.Equal(t, http.StatusOK, w.Code)
+	assert.Contains(t, w.Body.String(), "connection successful")
+	assert.Equal(t, "key", gotKey)
+	assert.Equal(t, "secret", gotSecret)
+}
+
+func TestMpesaTestConnectionReturns400WhenGatewayRejects(t *testing.T) {
+	client := configuredClient()
+	client.httpClient = &http.Client{Transport: roundTripperFunc(func(r *http.Request) (*http.Response, error) {
+		return &http.Response{
+			StatusCode: http.StatusUnauthorized,
+			Header:     make(http.Header),
+			Body:       io.NopCloser(strings.NewReader("invalid consumer key")),
+		}, nil
+	})}
+	h, _, _ := testHandlerWithClient(client, "topsecret")
+
+	w := performMpesaRequest(h, http.MethodPost, "/api/v1/payments/mpesa/test", "", h.TestConnection)
+
+	assert.Equal(t, http.StatusBadRequest, w.Code)
 }
