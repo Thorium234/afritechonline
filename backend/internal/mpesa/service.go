@@ -65,6 +65,12 @@ func (s *Service) loadCredentials(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	// Keep the cached token when the saved values did not change.
+	key, secret, shortcode, passkey := s.client.Credentials()
+	if key == c.ConsumerKey && secret == c.ConsumerSecret &&
+		shortcode == c.Shortcode && passkey == c.Passkey {
+		return nil
+	}
 	s.client.SetCredentials(c.ConsumerKey, c.ConsumerSecret, c.Shortcode, c.Passkey)
 	return nil
 }

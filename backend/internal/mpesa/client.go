@@ -50,6 +50,13 @@ func NewClient(config *Config) *Client {
 	}
 }
 
+// Credentials returns the values the client uses now.
+func (c *Client) Credentials() (key, secret, shortcode, passkey string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.config.ConsumerKey, c.config.ConsumerSecret, c.config.Shortcode, c.config.Passkey
+}
+
 // SetCredentials updates the credentials and clears the cached token.
 func (c *Client) SetCredentials(consumerKey, consumerSecret, shortcode, passkey string) {
 	c.mu.Lock()
