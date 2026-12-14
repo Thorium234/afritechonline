@@ -2,6 +2,11 @@ package mikrotik
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"strings"
 	"time"
 
 	"github.com/Thorium234/afritechonline/backend/internal/models"
@@ -15,6 +20,8 @@ type Store interface {
 	Update(ctx context.Context, router *models.Router) (*models.Router, error)
 	Delete(ctx context.Context, id uint64) error
 	UpdateStatus(ctx context.Context, id uint64, status string) error
+	GetByToken(ctx context.Context, token string) (*models.Router, error)
+	MarkOnboarded(ctx context.Context, id uint64, name, host string) error
 }
 
 // Service orchestrates router operations.
@@ -26,6 +33,69 @@ type Service struct {
 // NewService creates a MikroTik service.
 func NewService(repo Store, sshClient *Client) *Service {
 	return &Service{repo: repo, sshClient: sshClient}
+}
+
+// Onboard creates a router record that is waiting for the generated script
+// to run on the MikroTik device. It returns the record and the script text.
+func (s *Service) Onboard(ctx context.Context, name, location, baseURL string) (*models.Router, string, error) {
+	token, err := newOnboardToken()
+	if err != nil {
+		return nil, "", err
+	}
+	router := &models.Router{
+		Name:         name,
+		Location:     location,
+		Status:       models.RouterStatusUnknown,
+		OnboardToken: token,
+	}
+	created, err := s.repo.Create(ctx, router)
+	if err != nil {
+		return nil, "", err
+	}
+	return created, BuildOnboardScript(baseURL, token), nil
+}
+
+// CompleteOnboarding links a router after the onboarding script calls back.
+func (s *Service) CompleteOnboarding(ctx context.Context, token, name, host, version string) (*models.Router, error) {
+	if strings.TrimSpace(token) == "" {
+		return nil, errors.New("onboarding token is required")
+	}
+	router, err := s.repo.GetByToken(ctx, token)
+	if err != nil {
+		return nil, ErrNotFound
+	}
+	if strings.TrimSpace(host) == "" {
+		return nil, errors.New("host is required")
+	}
+	if strings.TrimSpace(name) == "" {
+		name = router.Name
+	}
+	if err := s.repo.MarkOnboarded(ctx, router.ID, name, host); err != nil {
+		return nil, err
+	}
+	return s.repo.GetByID(ctx, router.ID)
+}
+
+// BuildOnboardScript returns a RouterOS script the admin pastes into the
+// MikroTik terminal. The script reports the device identity and public address
+// back to the dashboard and links the router automatically.
+func BuildOnboardScript(baseURL, token string) string {
+	url := strings.TrimRight(baseURL, "/") + "/api/v1/routers/register/" + token
+	return fmt.Sprintf(`# Afritech Online router onboarding
+# Paste this whole block into the MikroTik terminal (Winbox or SSH).
+:local identity [/system identity get name]
+:local address [/ip cloud get public-address]
+:local osversion [/system resource get version]
+/tool fetch url="%s" http-method=post http-header-field="Content-Type: application/json" http-data="{\"name\":\"$identity\",\"host\":\"$address\",\"version\":\"$osversion\"}" keep-result=no
+:put "Afritech Online: router linked"`, url)
+}
+
+func newOnboardToken() (string, error) {
+	buf := make([]byte, 24)
+	if _, err := rand.Read(buf); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(buf), nil
 }
 
 // Register adds a new router to the database.

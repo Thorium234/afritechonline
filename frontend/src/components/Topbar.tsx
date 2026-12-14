@@ -57,6 +57,13 @@ export default function Topbar({ onMenu, title }: TopbarProps) {
     setNotices([])
   }, [user?.id, isCustomer])
 
+  // Load the notification count as soon as the bar appears.
+  useEffect(() => {
+    if (!user) return
+    loadNotices()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id, isCustomer])
+
   async function loadSearch() {
     if (searchLoaded.current || !user) return
     searchLoaded.current = true

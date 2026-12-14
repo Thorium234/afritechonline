@@ -24,9 +24,12 @@ type createRequest struct {
 	SubscriptionID uint64 `json:"subscription_id"`
 }
 
-// List returns invoices.
+// List returns invoices. Customer logins only see their own records.
 func (h *Handler) List(c *gin.Context) {
 	customerID, _ := strconv.ParseUint(c.DefaultQuery("customer_id", "0"), 10, 64)
+	if scopedID, ok := scopedCustomerID(c); ok {
+		customerID = scopedID
+	}
 	status := c.Query("status")
 	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
 	pageSize, _ := strconv.Atoi(c.DefaultQuery("page_size", "20"))
@@ -60,6 +63,10 @@ func (h *Handler) Get(c *gin.Context) {
 		response.Err(c, http.StatusInternalServerError, err)
 		return
 	}
+	if scopedID, ok := scopedCustomerID(c); ok && inv.CustomerID != scopedID {
+		response.Error(c, http.StatusNotFound, "invoice not found")
+		return
+	}
 	response.JSON(c, http.StatusOK, gin.H{"invoice": inv})
 }
 
@@ -80,4 +87,13 @@ func (h *Handler) Create(c *gin.Context) {
 		return
 	}
 	response.JSON(c, http.StatusCreated, gin.H{"invoice": inv})
+}
+
+func scopedCustomerID(c *gin.Context) (uint64, bool) {
+	raw, ok := c.Get("customerID")
+	if !ok {
+		return 0, false
+	}
+	id, ok := raw.(uint64)
+	return id, ok
 }

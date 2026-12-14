@@ -105,6 +105,12 @@ func (r *Repository) GetByID(ctx context.Context, id uint64) (*models.Customer, 
 	return scanCustomer(row)
 }
 
+// GetByUserID returns the customer linked to a user login.
+func (r *Repository) GetByUserID(ctx context.Context, userID uint64) (*models.Customer, error) {
+	row := r.db.QueryRowContext(ctx, `SELECT `+cols+` FROM customers WHERE user_id = ?`, userID)
+	return scanCustomer(row)
+}
+
 // GetByPhone returns a customer by phone.
 func (r *Repository) GetByPhone(ctx context.Context, phone string) (*models.Customer, error) {
 	row := r.db.QueryRowContext(ctx, `SELECT `+cols+` FROM customers WHERE phone = ?`, phone)

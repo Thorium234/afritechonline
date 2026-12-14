@@ -21,23 +21,42 @@ func New(db *sql.DB) *Repository {
 	return &Repository{db: db}
 }
 
-const routerCols = `id, name, host, api_port, username, password_enc, location, status, created_at, updated_at`
+const routerCols = `id, name, host, api_port, username, password_enc, location, status, last_online_at, onboard_token, onboarded_at, created_at, updated_at`
 
 func scanRouter(row interface{ Scan(...any) error }) (*models.Router, error) {
 	var r models.Router
+	var lastOnline sql.NullTime
+	var onboarded sql.NullTime
+	var token sql.NullString
 	if err := row.Scan(&r.ID, &r.Name, &r.Host, &r.APIPort, &r.Username,
-		&r.PasswordEnc, &r.Location, &r.Status, &r.CreatedAt, &r.UpdatedAt); err != nil {
+		&r.PasswordEnc, &r.Location, &r.Status, &lastOnline, &token, &onboarded,
+		&r.CreatedAt, &r.UpdatedAt); err != nil {
 		return nil, err
+	}
+	if lastOnline.Valid {
+		t := lastOnline.Time
+		r.LastOnlineAt = &t
+	}
+	if onboarded.Valid {
+		t := onboarded.Time
+		r.OnboardedAt = &t
+	}
+	if token.Valid {
+		r.OnboardToken = token.String
 	}
 	return &r, nil
 }
 
 // Create inserts a new router.
 func (r *Repository) Create(ctx context.Context, router *models.Router) (*models.Router, error) {
+	var token sql.NullString
+	if router.OnboardToken != "" {
+		token = sql.NullString{String: router.OnboardToken, Valid: true}
+	}
 	res, err := r.db.ExecContext(ctx,
-		`INSERT INTO routers (name, host, api_port, username, password_enc, location, status)
-		 VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		router.Name, router.Host, router.APIPort, router.Username, router.PasswordEnc, router.Location, router.Status)
+		`INSERT INTO routers (name, host, api_port, username, password_enc, location, status, onboard_token)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		router.Name, router.Host, router.APIPort, router.Username, router.PasswordEnc, router.Location, router.Status, token)
 	if err != nil {
 		return nil, err
 	}
@@ -47,6 +66,26 @@ func (r *Repository) Create(ctx context.Context, router *models.Router) (*models
 	}
 	router.ID = uint64(id)
 	return router, nil
+}
+
+// GetByToken returns a router waiting to finish onboarding.
+func (r *Repository) GetByToken(ctx context.Context, token string) (*models.Router, error) {
+	row := r.db.QueryRowContext(ctx, `SELECT `+routerCols+` FROM routers WHERE onboard_token = ?`, token)
+	return scanRouter(row)
+}
+
+// MarkOnboarded links a router that ran the onboarding script.
+func (r *Repository) MarkOnboarded(ctx context.Context, id uint64, name, host string) error {
+	res, err := r.db.ExecContext(ctx,
+		`UPDATE routers SET name = ?, host = ?, status = 'ONLINE', last_online_at = NOW(), onboarded_at = NOW(), onboard_token = NULL WHERE id = ?`,
+		name, host, id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
 }
 
 // GetByID returns a router by ID.
@@ -100,8 +139,10 @@ func (r *Repository) Delete(ctx context.Context, id uint64) error {
 	return nil
 }
 
-// UpdateStatus changes a router's online status.
+// UpdateStatus changes a router's online status and records the last seen time.
 func (r *Repository) UpdateStatus(ctx context.Context, id uint64, status string) error {
-	_, err := r.db.ExecContext(ctx, `UPDATE routers SET status = ? WHERE id = ?`, status, id)
+	_, err := r.db.ExecContext(ctx,
+		`UPDATE routers SET status = ?, last_online_at = IF(? = 'ONLINE', NOW(), last_online_at) WHERE id = ?`,
+		status, status, id)
 	return err
 }

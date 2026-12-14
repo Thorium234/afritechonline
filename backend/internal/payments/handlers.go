@@ -30,9 +30,12 @@ type createRequest struct {
 	Reference  string  `json:"reference"`
 }
 
-// List returns payments.
+// List returns payments. Customer logins only see their own records.
 func (h *Handler) List(c *gin.Context) {
 	customerID, _ := strconv.ParseUint(c.DefaultQuery("customer_id", "0"), 10, 64)
+	if scopedID, ok := scopedCustomerID(c); ok {
+		customerID = scopedID
+	}
 	status := c.Query("status")
 	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
 	pageSize, _ := strconv.Atoi(c.DefaultQuery("page_size", "20"))
@@ -64,6 +67,10 @@ func (h *Handler) Get(c *gin.Context) {
 			return
 		}
 		response.Err(c, http.StatusInternalServerError, err)
+		return
+	}
+	if scopedID, ok := scopedCustomerID(c); ok && p.CustomerID != scopedID {
+		response.Error(c, http.StatusNotFound, "payment not found")
 		return
 	}
 	response.JSON(c, http.StatusOK, gin.H{"payment": p})
@@ -161,6 +168,15 @@ func orDefault(s, def string) string {
 		return def
 	}
 	return s
+}
+
+func scopedCustomerID(c *gin.Context) (uint64, bool) {
+	raw, ok := c.Get("customerID")
+	if !ok {
+		return 0, false
+	}
+	id, ok := raw.(uint64)
+	return id, ok
 }
 
 func validMethod(m string) bool {

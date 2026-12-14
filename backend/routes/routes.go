@@ -13,8 +13,8 @@ import (
 	"github.com/Thorium234/afritechonline/backend/internal/customers"
 	"github.com/Thorium234/afritechonline/backend/internal/invoices"
 	"github.com/Thorium234/afritechonline/backend/internal/mikrotik"
-	"github.com/Thorium234/afritechonline/backend/internal/mpesa"
 	"github.com/Thorium234/afritechonline/backend/internal/models"
+	"github.com/Thorium234/afritechonline/backend/internal/mpesa"
 	"github.com/Thorium234/afritechonline/backend/internal/packages"
 	"github.com/Thorium234/afritechonline/backend/internal/payments"
 	"github.com/Thorium234/afritechonline/backend/internal/radius"
@@ -84,7 +84,7 @@ func Setup(db *sql.DB, cfg *config.Config, log zerolog.Logger) *gin.Engine {
 	subscriptionHandler := subscriptions.NewHandler(subscriptionService)
 	invoiceHandler := invoices.NewHandler(invoiceService)
 	paymentHandler := payments.NewHandler(paymentService)
-	routerHandler := mikrotik.NewHandler(routerService)
+	routerHandler := mikrotik.NewHandler(routerService, cfg.BaseURL)
 	radiusHandler := radius.NewHandler(radiusService)
 	mpesaHandler := mpesa.NewHandler(mpesaService)
 	reportsHandler := reports.NewHandler(reportsService)
@@ -137,6 +137,7 @@ func Setup(db *sql.DB, cfg *config.Config, log zerolog.Logger) *gin.Engine {
 
 	// Subscriptions
 	subscriptions := protected.Group("/subscriptions")
+	subscriptions.Use(middleware.CustomerScope(customerRepo))
 	{
 		subscriptions.GET("", subscriptionHandler.List)
 		subscriptions.POST("", staffOnly, subscriptionHandler.Create)
@@ -145,6 +146,7 @@ func Setup(db *sql.DB, cfg *config.Config, log zerolog.Logger) *gin.Engine {
 
 	// Invoices
 	invoices := protected.Group("/invoices")
+	invoices.Use(middleware.CustomerScope(customerRepo))
 	{
 		invoices.GET("", invoiceHandler.List)
 		invoices.POST("", staffOnly, invoiceHandler.Create)
@@ -153,6 +155,7 @@ func Setup(db *sql.DB, cfg *config.Config, log zerolog.Logger) *gin.Engine {
 
 	// Payments
 	payments := protected.Group("/payments")
+	payments.Use(middleware.CustomerScope(customerRepo))
 	{
 		payments.GET("", paymentHandler.List)
 		payments.POST("", staffOnly, paymentHandler.Create)
@@ -161,9 +164,13 @@ func Setup(db *sql.DB, cfg *config.Config, log zerolog.Logger) *gin.Engine {
 		payments.POST("/:id/fail", staffOnly, paymentHandler.Fail)
 	}
 
+	// Router onboarding callback (public for device-to-server delivery)
+	v1.POST("/routers/register/:token", middleware.NewRateLimiter(30, time.Minute).Limit(), routerHandler.Register)
+
 	// Routers (MikroTik)
 	routers := protected.Group("/routers")
 	{
+		routers.POST("/onboard", staffOnly, routerHandler.Onboard)
 		routers.GET("", staffOnly, routerHandler.List)
 		routers.POST("", staffOnly, routerHandler.Create)
 		routers.GET("/:id", staffOnly, routerHandler.Get)
@@ -171,6 +178,7 @@ func Setup(db *sql.DB, cfg *config.Config, log zerolog.Logger) *gin.Engine {
 		routers.DELETE("/:id", adminOnly, routerHandler.Delete)
 		routers.POST("/:id/test", staffOnly, routerHandler.TestConnection)
 		routers.GET("/:id/status", staffOnly, routerHandler.Status)
+		routers.GET("/:id/sessions", staffOnly, routerHandler.Sessions)
 	}
 
 	// M-Pesa (callback is public for server-to-server delivery)

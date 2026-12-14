@@ -101,10 +101,12 @@ export interface Router {
   host: string
   api_port: number
   username: string
-  location: string
-  status: 'OFFLINE' | 'ONLINE' | 'UNKNOWN'
-  created_at: string
-  updated_at: string
+  	location: string
+	status: 'OFFLINE' | 'ONLINE' | 'UNKNOWN'
+	last_online_at?: string
+	onboarded_at?: string
+	created_at: string
+	updated_at: string
 }
 
 export interface Pagination {

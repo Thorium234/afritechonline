@@ -55,6 +55,19 @@ func (m *MockRouterRepo) UpdateStatus(ctx context.Context, id uint64, status str
 	return args.Error(0)
 }
 
+func (m *MockRouterRepo) GetByToken(ctx context.Context, token string) (*models.Router, error) {
+	args := m.Called(ctx, token)
+	if args.Get(0) != nil {
+		return args.Get(0).(*models.Router), args.Error(1)
+	}
+	return nil, args.Error(1)
+}
+
+func (m *MockRouterRepo) MarkOnboarded(ctx context.Context, id uint64, name, host string) error {
+	args := m.Called(ctx, id, name, host)
+	return args.Error(0)
+}
+
 func TestServiceRegister(t *testing.T) {
 	repo := new(MockRouterRepo)
 	svc := NewService(repo, nil)

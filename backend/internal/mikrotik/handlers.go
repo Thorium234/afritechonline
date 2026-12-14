@@ -3,6 +3,7 @@ package mikrotik
 import (
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 
@@ -12,11 +13,12 @@ import (
 // Handler exposes router HTTP endpoints.
 type Handler struct {
 	service *Service
+	baseURL string
 }
 
 // NewHandler creates a router handler.
-func NewHandler(service *Service) *Handler {
-	return &Handler{service: service}
+func NewHandler(service *Service, baseURL string) *Handler {
+	return &Handler{service: service, baseURL: baseURL}
 }
 
 // List returns all routers.
@@ -60,13 +62,13 @@ func (h *Handler) Create(c *gin.Context) {
 	}
 
 	router := &models.Router{
-		Name:     req.Name,
-		Host:     req.Host,
-		APIPort:  req.APIPort,
-		Username: req.Username,
+		Name:        req.Name,
+		Host:        req.Host,
+		APIPort:     req.APIPort,
+		Username:    req.Username,
 		PasswordEnc: req.Password,
-		Location: req.Location,
-		Status:   models.RouterStatusUnknown,
+		Location:    req.Location,
+		Status:      models.RouterStatusUnknown,
 	}
 	created, err := h.service.Register(c.Request.Context(), router)
 	if err != nil {
@@ -74,6 +76,62 @@ func (h *Handler) Create(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusCreated, gin.H{"data": gin.H{"router": created}})
+}
+
+// Onboard starts router onboarding and returns the script to paste into the device.
+func (h *Handler) Onboard(c *gin.Context) {
+	var req struct {
+		Name     string `json:"name"`
+		Location string `json:"location"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"message": "invalid request body", "status": http.StatusBadRequest}})
+		return
+	}
+	if strings.TrimSpace(req.Name) == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"message": "router name is required", "status": http.StatusBadRequest}})
+		return
+	}
+	router, script, err := h.service.Onboard(c.Request.Context(), strings.TrimSpace(req.Name), strings.TrimSpace(req.Location), h.baseURL)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": gin.H{"message": err.Error(), "status": http.StatusInternalServerError}})
+		return
+	}
+	c.JSON(http.StatusCreated, gin.H{"data": gin.H{"router": router, "script": script}})
+}
+
+// Register is the public callback the onboarding script calls from the router.
+func (h *Handler) Register(c *gin.Context) {
+	var req struct {
+		Name    string `json:"name"`
+		Host    string `json:"host"`
+		Version string `json:"version"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"message": "invalid request body", "status": http.StatusBadRequest}})
+		return
+	}
+	router, err := h.service.CompleteOnboarding(c.Request.Context(), c.Param("token"), req.Name, req.Host, req.Version)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"message": err.Error(), "status": http.StatusBadRequest}})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"data": gin.H{"router": router}})
+}
+
+// Sessions returns the number of active sessions on a router.
+func (h *Handler) Sessions(c *gin.Context) {
+	id, err := parseID(c)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"message": "invalid router id", "status": http.StatusBadRequest}})
+		return
+	}
+	sessions, err := h.service.ActiveSessions(c.Request.Context(), id)
+	if err != nil {
+		c.JSON(http.StatusOK, gin.H{"data": gin.H{"count": 0, "error": err.Error()}})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"data": gin.H{"count": len(sessions), "sessions": sessions}})
 }
 
 // Update modifies a router.
