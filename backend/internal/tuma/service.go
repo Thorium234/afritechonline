@@ -52,6 +52,11 @@ func (s *Service) loadCredentials(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	// Keep the cached token when the saved values did not change.
+	email, apiKey := s.client.Credentials()
+	if email == c.BusinessEmail && apiKey == c.APIKey {
+		return nil
+	}
 	s.client.SetCredentials(c.BusinessEmail, c.APIKey)
 	return nil
 }
