@@ -3,6 +3,7 @@ package routes
 import (
 	"database/sql"
 	"net/http"
+	"net/url"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -68,12 +69,14 @@ func Setup(db *sql.DB, cfg *config.Config, log zerolog.Logger) *gin.Engine {
 	routerService := mikrotik.NewService(routerRepo, mikrotik.NewClient("", "", "", 5))
 	radiusRepo := radius.New(db)
 	radiusService := radius.NewService(radiusRepo)
-	mpesaClient := mpesa.NewClient(&mpesa.Config{})
+	mpesaCallbackURL := callbackURL(cfg.BaseURL+"/api/v1/payments/mpesa/callback", cfg.MPesaCallbackSecret)
+	mpesaClient := mpesa.NewClient(&mpesa.Config{CallbackURL: mpesaCallbackURL})
 	mpesaService := mpesa.NewService(mpesaClient, paymentRepo, invoiceRepo, subscriptionService)
 	tumaCredsRepo := tuma.NewCredentialsRepository(db)
-	tumaClient := tuma.NewClient(&tuma.Config{BaseURL: "https://api.tuma.co.ke", CallbackURL: cfg.BaseURL + "/api/v1/payments/tuma/callback"})
-	tumaService := tuma.NewService(tumaClient, tumaCredsRepo, paymentRepo, invoiceRepo, subscriptionService, cfg.BaseURL+"/api/v1/payments/tuma/callback")
-	tumaHandler := tuma.NewHandler(tumaService)
+	tumaCallbackURL := callbackURL(cfg.BaseURL+"/api/v1/payments/tuma/callback", cfg.TumaCallbackSecret)
+	tumaClient := tuma.NewClient(&tuma.Config{BaseURL: "https://api.tuma.co.ke", CallbackURL: tumaCallbackURL})
+	tumaService := tuma.NewService(tumaClient, tumaCredsRepo, paymentRepo, invoiceRepo, subscriptionService, tumaCallbackURL)
+	tumaHandler := tuma.NewHandler(tumaService, cfg.TumaCallbackSecret)
 	reportsRepo := reports.New(db)
 	reportsService := reports.NewService(reportsRepo)
 
@@ -86,7 +89,7 @@ func Setup(db *sql.DB, cfg *config.Config, log zerolog.Logger) *gin.Engine {
 	paymentHandler := payments.NewHandler(paymentService)
 	routerHandler := mikrotik.NewHandler(routerService, cfg.BaseURL)
 	radiusHandler := radius.NewHandler(radiusService)
-	mpesaHandler := mpesa.NewHandler(mpesaService)
+	mpesaHandler := mpesa.NewHandler(mpesaService, cfg.MPesaCallbackSecret)
 	reportsHandler := reports.NewHandler(reportsService)
 
 	// ---- Middleware ----
@@ -220,4 +223,13 @@ func Setup(db *sql.DB, cfg *config.Config, log zerolog.Logger) *gin.Engine {
 	}
 
 	return r
+}
+
+// callbackURL adds the shared secret to a callback URL. Providers that cannot
+// set headers still send the secret as a query parameter.
+func callbackURL(base, secret string) string {
+	if secret == "" {
+		return base
+	}
+	return base + "?secret=" + url.QueryEscape(secret)
 }

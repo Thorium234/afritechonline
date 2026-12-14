@@ -4,24 +4,27 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+
+	"github.com/Thorium234/afritechonline/backend/pkg/callbackauth"
 )
 
 // Handler exposes M-Pesa HTTP endpoints.
 type Handler struct {
-	service *Service
+	service        *Service
+	callbackSecret string
 }
 
 // NewHandler creates an M-Pesa handler.
-func NewHandler(service *Service) *Handler {
-	return &Handler{service: service}
+func NewHandler(service *Service, callbackSecret string) *Handler {
+	return &Handler{service: service, callbackSecret: callbackSecret}
 }
 
 // STKPush initiates an STK Push request.
 func (h *Handler) STKPush(c *gin.Context) {
 	var req struct {
-		InvoiceID  uint64  `json:"invoice_id"`
-		PhoneNumber string `json:"phone_number"`
-		Amount     float64 `json:"amount"`
+		InvoiceID   uint64  `json:"invoice_id"`
+		PhoneNumber string  `json:"phone_number"`
+		Amount      float64 `json:"amount"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"message": "invalid request body", "status": http.StatusBadRequest}})
@@ -38,14 +41,21 @@ func (h *Handler) STKPush(c *gin.Context) {
 
 // Callback handles M-Pesa payment callbacks.
 func (h *Handler) Callback(c *gin.Context) {
+	if h.callbackSecret == "" {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": gin.H{"message": "callback verification is not configured", "status": http.StatusServiceUnavailable}})
+		return
+	}
+	if !callbackauth.Verify(c.Request, h.callbackSecret) {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": gin.H{"message": "invalid callback secret", "status": http.StatusUnauthorized}})
+		return
+	}
+
 	body, err := c.GetRawData()
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"message": "invalid body", "status": http.StatusBadRequest}})
 		return
 	}
 
-	// M-Pesa callbacks are delivered server-to-server without an auth token,
-	// so we do not require a signature header here.
 	if err := h.service.ProcessCallback(c.Request.Context(), body); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": gin.H{"message": err.Error(), "status": http.StatusInternalServerError}})
 		return

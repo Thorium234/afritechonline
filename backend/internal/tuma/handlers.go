@@ -5,17 +5,19 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/Thorium234/afritechonline/backend/pkg/callbackauth"
 	"github.com/Thorium234/afritechonline/backend/pkg/response"
 )
 
 // Handler exposes Tuma HTTP endpoints.
 type Handler struct {
-	service *Service
+	service        *Service
+	callbackSecret string
 }
 
 // NewHandler creates a Tuma handler.
-func NewHandler(service *Service) *Handler {
-	return &Handler{service: service}
+func NewHandler(service *Service, callbackSecret string) *Handler {
+	return &Handler{service: service, callbackSecret: callbackSecret}
 }
 
 type credentialsRequest struct {
@@ -98,6 +100,15 @@ func (h *Handler) STKPush(c *gin.Context) {
 
 // Callback handles Tuma payment callbacks.
 func (h *Handler) Callback(c *gin.Context) {
+	if h.callbackSecret == "" {
+		response.Error(c, http.StatusServiceUnavailable, "callback verification is not configured")
+		return
+	}
+	if !callbackauth.Verify(c.Request, h.callbackSecret) {
+		response.Error(c, http.StatusUnauthorized, "invalid callback secret")
+		return
+	}
+
 	body, err := c.GetRawData()
 	if err != nil {
 		response.Error(c, http.StatusBadRequest, "invalid body")

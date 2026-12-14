@@ -11,22 +11,27 @@ import (
 
 // Config holds all runtime configuration loaded from environment variables.
 type Config struct {
-	Env         string
-	Port        string
-	BaseURL     string
-	JWTSecret   string
-	AccessTTL   int // minutes
-	RefreshTTL  int // hours
+	Env        string
+	Port       string
+	BaseURL    string
+	JWTSecret  string
+	AccessTTL  int // minutes
+	RefreshTTL int // hours
 
-	DBHost      string
-	DBPort      string
-	DBName      string
-	DBUser      string
-	DBPassword  string
-	DBMaxOpen   int
+	DBHost           string
+	DBPort           string
+	DBName           string
+	DBUser           string
+	DBPassword       string
+	DBMaxOpen        int
 	DBMaxIdle        int
 	DBMaxLifetimeMin int
 	CORSOrigins      []string
+
+	// Callback secrets protect the public payment callback endpoints.
+	// Callbacks are rejected when a secret is not set.
+	MPesaCallbackSecret string
+	TumaCallbackSecret  string
 }
 
 func splitOrigins(s string) []string {
@@ -55,15 +60,18 @@ func Load() (*Config, error) {
 		AccessTTL:  getEnvInt("JWT_ACCESS_TTL_MINS", 15),
 		RefreshTTL: getEnvInt("JWT_REFRESH_TTL_HOURS", 168),
 
-		DBHost:      getEnv("DB_HOST", "127.0.0.1"),
-		DBPort:      getEnv("DB_PORT", "3306"),
-		DBName:      getEnv("DB_NAME", "afritechonline"),
-		DBUser:      getEnv("DB_USER", "root"),
-		DBPassword:  getEnv("DB_PASSWORD", ""),
-		DBMaxOpen:   getEnvInt("DB_MAX_OPEN_CONNS", 25),
-		DBMaxIdle:   getEnvInt("DB_MAX_IDLE_CONNS", 10),
+		DBHost:           getEnv("DB_HOST", "127.0.0.1"),
+		DBPort:           getEnv("DB_PORT", "3306"),
+		DBName:           getEnv("DB_NAME", "afritechonline"),
+		DBUser:           getEnv("DB_USER", "root"),
+		DBPassword:       getEnv("DB_PASSWORD", ""),
+		DBMaxOpen:        getEnvInt("DB_MAX_OPEN_CONNS", 25),
+		DBMaxIdle:        getEnvInt("DB_MAX_IDLE_CONNS", 10),
 		DBMaxLifetimeMin: getEnvInt("DB_CONN_MAX_LIFETIME_MIN", 5),
-		CORSOrigins:     splitOrigins(getEnv("CORS_ALLOWED_ORIGINS", "http://localhost:3000")),
+		CORSOrigins:      splitOrigins(getEnv("CORS_ALLOWED_ORIGINS", "http://localhost:3000")),
+
+		MPesaCallbackSecret: getEnv("MPESA_CALLBACK_SECRET", ""),
+		TumaCallbackSecret:  getEnv("TUMA_CALLBACK_SECRET", ""),
 	}
 
 	// Validate JWT secret: must be set and not the default placeholder
@@ -85,24 +93,24 @@ func validateJWTSecret(secret string) error {
 	if secret == "" {
 		return fmt.Errorf("JWT_SECRET environment variable is required")
 	}
-	
+
 	placeholders := []string{
 		"change-me-in-production",
 		"change-me-in-production-use-strong-random-string",
 		"change-me-in-production-use-strong-random-string-at-least-32-chars",
 	}
-	
+
 	for _, p := range placeholders {
 		if secret == p {
 			return fmt.Errorf("JWT_SECRET cannot be a default placeholder. Generate a strong random secret using: openssl rand -base64 32")
 		}
 	}
-	
+
 	// Minimum 32 characters for security (256-bit when base64 encoded)
 	if len(secret) < 32 {
 		return fmt.Errorf("JWT_SECRET must be at least 32 characters long (got %d). Generate using: openssl rand -base64 32", len(secret))
 	}
-	
+
 	return nil
 }
 
