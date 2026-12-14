@@ -198,6 +198,7 @@ func Setup(db *sql.DB, cfg *config.Config, log zerolog.Logger) *gin.Engine {
 	v1.POST("/payments/mpesa/callback", mpesaHandler.Callback)
 	mpesa := protected.Group("/payments/mpesa")
 	{
+		mpesa.GET("/status", staffOnly, mpesaHandler.Status)
 		mpesa.POST("/stkpush", staffOnly, mpesaHandler.STKPush)
 	}
 

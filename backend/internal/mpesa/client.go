@@ -60,6 +60,24 @@ func (c *Client) SetCredentials(consumerKey, consumerSecret string) {
 	c.tokenExpires = time.Time{}
 }
 
+// Configured reports whether all values needed for a STK push are set.
+func (c *Client) Configured() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.config.ConsumerKey != "" && c.config.ConsumerSecret != "" &&
+		c.config.Shortcode != "" && c.config.Passkey != ""
+}
+
+// Environment returns the gateway environment, "sandbox" or "production".
+func (c *Client) Environment() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.config.Environment == "" {
+		return "sandbox"
+	}
+	return c.config.Environment
+}
+
 // STKPushRequest represents an M-Pesa STK Push request.
 type STKPushRequest struct {
 	Amount           float64 `json:"amount"`

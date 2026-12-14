@@ -21,6 +21,14 @@ func NewHandler(service *Service, callbackSecret string) *Handler {
 	return &Handler{service: service, callbackSecret: callbackSecret}
 }
 
+// Status reports whether M-Pesa is ready to send STK push requests.
+func (h *Handler) Status(c *gin.Context) {
+	c.JSON(http.StatusOK, gin.H{"data": gin.H{
+		"configured":  h.service.Configured(),
+		"environment": h.service.Environment(),
+	}})
+}
+
 // STKPush initiates an STK Push request.
 func (h *Handler) STKPush(c *gin.Context) {
 	var req struct {

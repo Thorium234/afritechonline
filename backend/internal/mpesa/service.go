@@ -42,6 +42,16 @@ func NewService(client *Client, payments PaymentRepository, invoices InvoiceRepo
 	return &Service{client: client, payments: payments, invoices: invoices, subs: subs}
 }
 
+// Configured reports whether the gateway can send STK push requests.
+func (s *Service) Configured() bool {
+	return s.client.Configured()
+}
+
+// Environment returns the gateway environment, "sandbox" or "production".
+func (s *Service) Environment() string {
+	return s.client.Environment()
+}
+
 // STKPush initiates an STK Push payment request and records a pending payment.
 func (s *Service) STKPush(ctx context.Context, invoiceID uint64, phoneNumber string, amount float64) (*STKPushResponse, error) {
 	inv, err := s.invoices.GetByID(ctx, invoiceID)

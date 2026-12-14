@@ -12,6 +12,8 @@ import type { Customer, Invoice, Pagination } from '@/lib/types'
 
 interface InvoicesResp { invoices: Invoice[]; pagination: Pagination }
 interface CustomersResp { customers: Customer[]; pagination: Pagination }
+interface GatewayStatus { configured: boolean; environment?: string }
+type Gateway = 'tuma' | 'mpesa'
 
 export default function BillingPage() {
   const [invoices, setInvoices] = useState<Invoice[]>([])
@@ -20,10 +22,18 @@ export default function BillingPage() {
   const [loading, setLoading] = useState(true)
   const [status, setStatus] = useState('')
   const [payingKey, setPayingKey] = useState<string | null>(null)
+  // null means the check is still running; false means the gateway is not set up.
+  const [gateways, setGateways] = useState<Record<Gateway, boolean | null>>({ tuma: null, mpesa: null })
 
-  async function stkPush(inv: Invoice, gateway: 'tuma' | 'mpesa') {
+  const gatewayName = (gateway: Gateway) => (gateway === 'mpesa' ? 'M-Pesa' : 'Tuma')
+
+  async function stkPush(inv: Invoice, gateway: Gateway) {
     const c = customerById(inv.customer_id)
-    const name = gateway === 'mpesa' ? 'M-Pesa' : 'Tuma'
+    const name = gatewayName(gateway)
+    if (gateways[gateway] === false) {
+      window.alert(`${name} is not set up. Ask an admin to add the ${name} credentials.`)
+      return
+    }
     const phone = window.prompt('Phone number (254...)', c?.phone || '')
     if (!phone) return
     // The invoice amount is fixed: it cannot be changed before the payment.
@@ -42,6 +52,16 @@ export default function BillingPage() {
       setPayingKey(null)
     }
   }
+
+  useEffect(() => {
+    let mounted = true
+    const setReady = (gateway: Gateway) => (s: GatewayStatus) => {
+      if (mounted) setGateways((g) => ({ ...g, [gateway]: !!s.configured }))
+    }
+    api.get<GatewayStatus>('/api/v1/payments/mpesa/status').then(setReady('mpesa')).catch(() => {})
+    api.get<GatewayStatus>('/api/v1/payments/tuma/credentials').then(setReady('tuma')).catch(() => {})
+    return () => { mounted = false }
+  }, [])
 
   useEffect(() => {
     let mounted = true
@@ -80,6 +100,24 @@ export default function BillingPage() {
         subtitle="Billing documents generated for subscriptions"
         actions={<Link href="/subscriptions/new" className="btn btn-secondary btn-sm">+ From subscription</Link>}
       />
+
+      <div className="mb-4 flex flex-wrap items-center gap-2 text-xs text-[var(--text-dim)]">
+        <span>Payment gateways:</span>
+        {(['mpesa', 'tuma'] as const).map((gateway) => {
+          const ready = gateways[gateway]
+          const color = ready === null ? 'var(--text-mute)' : ready ? 'var(--success)' : 'var(--warning)'
+          const label = ready === null ? 'checking...' : ready ? 'ready' : 'not set up'
+          return (
+            <span
+              key={gateway}
+              className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--bg-elev)] px-2 py-1"
+            >
+              <span className="h-1.5 w-1.5 rounded-full" style={{ background: color }} />
+              {gatewayName(gateway)} {label}
+            </span>
+          )
+        })}
+      </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-4">
         <div className="card p-4">
@@ -166,7 +204,8 @@ export default function BillingPage() {
                             <button
                               type="button"
                               onClick={() => stkPush(inv, 'tuma')}
-                              disabled={payingKey !== null}
+                              disabled={payingKey !== null || gateways.tuma === false}
+                              title={gateways.tuma === false ? 'Tuma is not set up yet' : undefined}
                               className="btn btn-primary btn-sm text-xs px-2 py-1"
                             >
                               {payingKey === `${inv.id}:tuma` ? 'Sending...' : 'Pay (Tuma)'}
@@ -174,7 +213,8 @@ export default function BillingPage() {
                             <button
                               type="button"
                               onClick={() => stkPush(inv, 'mpesa')}
-                              disabled={payingKey !== null}
+                              disabled={payingKey !== null || gateways.mpesa === false}
+                              title={gateways.mpesa === false ? 'M-Pesa is not set up yet' : undefined}
                               className="btn btn-secondary btn-sm text-xs px-2 py-1"
                             >
                               {payingKey === `${inv.id}:mpesa` ? 'Sending...' : 'Pay (M-Pesa)'}
