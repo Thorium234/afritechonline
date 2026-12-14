@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect } from 'react'
+import { useAuth } from '@/lib/auth-context'
 import { cn } from '@/lib/utils'
 
 interface IconProps {
@@ -42,13 +43,16 @@ interface SidebarProps {
 
 export default function Sidebar({ open, onClose }: SidebarProps) {
   const pathname = usePathname()
+  const { user } = useAuth()
+  const isCustomer = user?.role === 'CUSTOMER'
+  const nav = isCustomer ? NAV.filter((item) => item.href === '/dashboard' || item.href === '/packages') : NAV
 
   useEffect(() => {
     onClose()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pathname])
 
-  const groups = NAV.reduce<Record<string, NavItem[]>>((acc, item) => {
+  const groups = nav.reduce<Record<string, NavItem[]>>((acc, item) => {
     const g = item.group || 'Other'
     acc[g] = acc[g] || []
     acc[g].push(item)

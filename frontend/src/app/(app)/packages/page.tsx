@@ -6,6 +6,7 @@ import PageHeader from '@/components/PageHeader'
 import StatusBadge from '@/components/StatusBadge'
 import EmptyState from '@/components/EmptyState'
 import { SkeletonCards } from '@/components/Skeleton'
+import { useAuth } from '@/lib/auth-context'
 import { api } from '@/lib/api'
 import { formatCurrency, formatDate, relativeTime } from '@/lib/utils'
 import type { InternetPackage } from '@/lib/types'
@@ -13,15 +14,17 @@ import type { InternetPackage } from '@/lib/types'
 interface PackagesResp { packages: InternetPackage[] }
 
 export default function PackagesPage() {
+  const { user } = useAuth()
+  const isCustomer = user?.role === 'CUSTOMER'
   const [packages, setPackages] = useState<InternetPackage[]>([])
   const [loading, setLoading] = useState(true)
-  const [activeOnly, setActiveOnly] = useState(false)
+  const [activeOnly, setActiveOnly] = useState(isCustomer)
 
   useEffect(() => {
     let mounted = true
     setLoading(true)
     api
-      .get<PackagesResp>('/api/v1/packages', { query: { page_size: 100, is_active: activeOnly ? 'true' : undefined } })
+      .get<PackagesResp>('/api/v1/packages', { query: { page_size: 100, active: activeOnly ? 'true' : undefined } })
       .then((res) => mounted && setPackages(res.packages))
       .finally(() => mounted && setLoading(false))
     return () => { mounted = false }
@@ -34,7 +37,7 @@ export default function PackagesPage() {
         subtitle="Internet service plans and pricing"
         actions={
           <>
-            <div className="flex items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--bg-elev)] p-0.5 text-xs">
+            {!isCustomer && <div className="flex items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--bg-elev)] p-0.5 text-xs">
               <button
                 onClick={() => setActiveOnly(false)}
                 className={`px-3 py-1.5 rounded-md transition ${!activeOnly ? 'bg-[var(--accent-soft)] text-[var(--accent)]' : 'text-[var(--text-dim)] hover:text-[var(--text)]'}`}
@@ -43,8 +46,8 @@ export default function PackagesPage() {
                 onClick={() => setActiveOnly(true)}
                 className={`px-3 py-1.5 rounded-md transition ${activeOnly ? 'bg-[var(--accent-soft)] text-[var(--accent)]' : 'text-[var(--text-dim)] hover:text-[var(--text)]'}`}
               >Active only</button>
-            </div>
-            <Link href="/packages/new" className="btn btn-primary btn-sm">+ New package</Link>
+            </div>}
+            {!isCustomer && <Link href="/packages/new" className="btn btn-primary btn-sm">+ New package</Link>}
           </>
         }
       />
@@ -60,7 +63,7 @@ export default function PackagesPage() {
           }
           title="No packages yet"
           description="Create your first internet service plan."
-          action={<Link href="/packages/new" className="btn btn-primary btn-sm">+ Add package</Link>}
+          action={!isCustomer ? <Link href="/packages/new" className="btn btn-primary btn-sm">+ Add package</Link> : undefined}
         />
       ) : (
         <div className="grid-cards">
@@ -100,7 +103,7 @@ export default function PackagesPage() {
                 <span>Created {relativeTime(p.created_at)}</span>
                 <span>{formatDate(p.created_at)}</span>
               </div>
-              <div className="mt-4 flex items-center gap-2">
+              {!isCustomer && <div className="mt-4 flex items-center gap-2">
                 <Link href={`/packages/${p.id}`} className="btn btn-secondary btn-sm flex-1">Edit</Link>
                 <button
                   type="button"
@@ -116,7 +119,7 @@ export default function PackagesPage() {
                   }}
                   className="btn btn-danger btn-sm flex-1"
                 >Delete</button>
-              </div>
+              </div>}
             </div>
           ))}
         </div>
