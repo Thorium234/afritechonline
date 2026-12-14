@@ -164,8 +164,11 @@ func Setup(db *sql.DB, cfg *config.Config, log zerolog.Logger) *gin.Engine {
 		payments.POST("/:id/fail", staffOnly, paymentHandler.Fail)
 	}
 
-	// Router onboarding callback (public for device-to-server delivery)
-	v1.POST("/routers/register/:token", middleware.NewRateLimiter(30, time.Minute).Limit(), routerHandler.Register)
+	// Router onboarding callback (public for device-to-server delivery).
+	// The generated script uses GET; POST still accepts JSON.
+	onboardLimiter := middleware.NewRateLimiter(30, time.Minute).Limit()
+	v1.GET("/routers/register/:token", onboardLimiter, routerHandler.Register)
+	v1.POST("/routers/register/:token", onboardLimiter, routerHandler.Register)
 
 	// Routers (MikroTik)
 	routers := protected.Group("/routers")

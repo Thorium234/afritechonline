@@ -101,13 +101,18 @@ func (h *Handler) Onboard(c *gin.Context) {
 }
 
 // Register is the public callback the onboarding script calls from the router.
+// It accepts GET (script default) and POST (JSON) callbacks.
 func (h *Handler) Register(c *gin.Context) {
 	var req struct {
 		Name    string `json:"name"`
 		Host    string `json:"host"`
 		Version string `json:"version"`
 	}
-	if err := c.ShouldBindJSON(&req); err != nil {
+	if c.Request.Method == http.MethodGet {
+		req.Name = c.Query("name")
+		req.Host = c.Query("host")
+		req.Version = c.Query("version")
+	} else if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"message": "invalid request body", "status": http.StatusBadRequest}})
 		return
 	}
