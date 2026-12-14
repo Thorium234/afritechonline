@@ -19,6 +19,24 @@ export default function BillingPage() {
   const [pagination, setPagination] = useState<Pagination | null>(null)
   const [loading, setLoading] = useState(true)
   const [status, setStatus] = useState('')
+  const [payingId, setPayingId] = useState<number | null>(null)
+
+  async function tumaStk(inv: Invoice) {
+    const c = customerById(inv.customer_id)
+    const phone = window.prompt('Phone number (254...)', c?.phone || '')
+    if (!phone) return
+    const amountStr = window.prompt('Amount', String(inv.amount))
+    const amount = amountStr ? Number(amountStr) : inv.amount
+    setPayingId(inv.id)
+    try {
+      await api.post('/api/v1/payments/tuma/stkpush', { invoice_id: inv.id, phone_number: phone, amount })
+      window.alert('Tuma STK push sent. Complete the payment on your phone.')
+    } catch (err) {
+      window.alert(err instanceof Error ? err.message : 'Failed to start Tuma payment')
+    } finally {
+      setPayingId(null)
+    }
+  }
 
   useEffect(() => {
     let mounted = true
@@ -111,6 +129,7 @@ export default function BillingPage() {
                   <th>Amount</th>
                   <th>Status</th>
                   <th>Due</th>
+                  <th>Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -135,6 +154,18 @@ export default function BillingPage() {
                       <td>
                         <div className="text-sm">{formatDate(inv.due_date)}</div>
                         <div className="text-xs text-[var(--text-mute)]">{relativeTime(inv.due_date)}</div>
+                      </td>
+                      <td className="whitespace-nowrap">
+                        {(inv.status === 'PENDING' || inv.status === 'OVERDUE') && (
+                          <button
+                            type="button"
+                            onClick={() => tumaStk(inv)}
+                            disabled={payingId === inv.id}
+                            className="btn btn-primary btn-sm text-xs px-2 py-1"
+                          >
+                            {payingId === inv.id ? 'Sending...' : 'Pay (Tuma)'}
+                          </button>
+                        )}
                       </td>
                     </tr>
                   )
