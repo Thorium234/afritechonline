@@ -1,13 +1,25 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { usePathname, useRouter } from 'next/navigation'
 import Sidebar from '@/components/Sidebar'
 import Topbar from '@/components/Topbar'
 import { useRequireAuth } from '@/lib/auth-context'
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const auth = useRequireAuth()
+  const router = useRouter()
+  const pathname = usePathname()
   const [sidebarOpen, setSidebarOpen] = useState(false)
+
+  const isCustomer = auth.user?.role === 'CUSTOMER'
+  const customerAllowed = pathname === '/dashboard' || pathname === '/packages'
+
+  useEffect(() => {
+    if (!auth.loading && isCustomer && !customerAllowed) {
+      router.replace('/dashboard')
+    }
+  }, [auth.loading, isCustomer, customerAllowed, router])
 
   if (auth.loading) {
     return (
@@ -21,6 +33,10 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   }
 
   if (!auth.user) {
+    return null
+  }
+
+  if (isCustomer && !customerAllowed) {
     return null
   }
 
