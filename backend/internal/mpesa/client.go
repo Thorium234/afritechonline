@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -18,6 +19,9 @@ import (
 
 	"github.com/Thorium234/afritechonline/backend/internal/payments"
 )
+
+// ErrCredentialsNotConfigured is returned when the consumer key or secret is empty.
+var ErrCredentialsNotConfigured = errors.New("mpesa credentials not configured")
 
 // Config holds M-Pesa API credentials.
 type Config struct {
@@ -245,7 +249,7 @@ func (c *Client) getAccessToken(ctx context.Context) (string, error) {
 
 	key, secret := c.config.ConsumerKey, c.config.ConsumerSecret
 	if key == "" || secret == "" {
-		return "", fmt.Errorf("mpesa credentials not configured")
+		return "", ErrCredentialsNotConfigured
 	}
 
 	url := fmt.Sprintf("%s/oauth/v1/generate?grant_type=client_credentials", c.getBaseURL())

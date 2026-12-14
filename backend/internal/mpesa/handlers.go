@@ -1,6 +1,7 @@
 package mpesa
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -34,6 +35,11 @@ func (h *Handler) STKPush(c *gin.Context) {
 
 	resp, err := h.service.STKPush(c.Request.Context(), req.InvoiceID, req.PhoneNumber, req.Amount)
 	if err != nil {
+		// Without a consumer key and secret no STK push can be sent.
+		if errors.Is(err, ErrCredentialsNotConfigured) {
+			c.JSON(http.StatusServiceUnavailable, gin.H{"error": gin.H{"message": ErrCredentialsNotConfigured.Error(), "status": http.StatusServiceUnavailable}})
+			return
+		}
 		c.JSON(http.StatusInternalServerError, gin.H{"error": gin.H{"message": err.Error(), "status": http.StatusInternalServerError}})
 		return
 	}

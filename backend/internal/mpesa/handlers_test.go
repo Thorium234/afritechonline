@@ -163,6 +163,23 @@ func TestMpesaCallbackRejectsUnderpayment(t *testing.T) {
 	assert.Equal(t, 0, inv.paid)
 }
 
+func TestMpesaSTKPushReturns503WithoutCredentials(t *testing.T) {
+	h, pay, inv := testHandler("topsecret")
+	gin.SetMode(gin.TestMode)
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	body := `{"invoice_id":10,"phone_number":"254700000000","amount":1500}`
+	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/payments/mpesa/stkpush", strings.NewReader(body))
+	c.Request.Header.Set("Content-Type", "application/json")
+
+	h.STKPush(c)
+
+	assert.Equal(t, http.StatusServiceUnavailable, w.Code)
+	assert.Contains(t, w.Body.String(), "mpesa credentials not configured")
+	assert.Equal(t, 0, pay.completed)
+	assert.Equal(t, 0, inv.paid)
+}
+
 func TestMpesaCallbackRejectsWrongInvoiceReference(t *testing.T) {
 	h, pay, inv := testHandler("topsecret")
 
