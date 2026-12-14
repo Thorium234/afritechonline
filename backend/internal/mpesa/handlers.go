@@ -26,7 +26,21 @@ func (h *Handler) Status(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"data": gin.H{
 		"configured":  h.service.Configured(),
 		"environment": h.service.Environment(),
+		"credentials": h.service.CredentialState(),
 	}})
+}
+
+// TestConnection checks the current credentials without a server restart.
+func (h *Handler) TestConnection(c *gin.Context) {
+	if err := h.service.TestConnection(c.Request.Context()); err != nil {
+		if errors.Is(err, ErrCredentialsNotConfigured) {
+			c.JSON(http.StatusServiceUnavailable, gin.H{"error": gin.H{"message": ErrCredentialsNotConfigured.Error(), "status": http.StatusServiceUnavailable}})
+			return
+		}
+		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"message": err.Error(), "status": http.StatusBadRequest}})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"data": gin.H{"message": "connection successful"}})
 }
 
 // STKPush initiates an STK Push request.

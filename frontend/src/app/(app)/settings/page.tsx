@@ -11,6 +11,24 @@ interface TumaCreds {
   api_key?: string
 }
 
+interface MpesaStatus {
+  configured: boolean
+  environment?: string
+  credentials?: {
+    consumer_key: boolean
+    consumer_secret: boolean
+    shortcode: boolean
+    passkey: boolean
+  }
+}
+
+const MPESA_FIELDS = [
+  { key: 'consumer_key', label: 'Consumer key' },
+  { key: 'consumer_secret', label: 'Consumer secret' },
+  { key: 'shortcode', label: 'Shortcode' },
+  { key: 'passkey', label: 'Passkey' },
+] as const
+
 export default function SettingsPage() {
   const { user } = useAuth()
 
@@ -24,6 +42,11 @@ export default function SettingsPage() {
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
 
+  const [mpesa, setMpesa] = useState<MpesaStatus | null>(null)
+  const [mpesaTesting, setMpesaTesting] = useState(false)
+  const [mpesaMessage, setMpesaMessage] = useState('')
+  const [mpesaError, setMpesaError] = useState('')
+
   useEffect(() => {
     let mounted = true
     api.get<TumaCreds>('/api/v1/payments/tuma/credentials').then((c) => {
@@ -33,6 +56,9 @@ export default function SettingsPage() {
         setStoredEmail(c.business_email || '')
         setMaskedKey(c.api_key || '')
       }
+    }).catch(() => {})
+    api.get<MpesaStatus>('/api/v1/payments/mpesa/status').then((s) => {
+      if (mounted) setMpesa(s)
     }).catch(() => {})
     return () => { mounted = false }
   }, [])
@@ -70,8 +96,22 @@ export default function SettingsPage() {
     }
   }
 
+  async function testMpesa() {
+    setMpesaTesting(true)
+    setMpesaMessage('')
+    setMpesaError('')
+    try {
+      await api.post('/api/v1/payments/mpesa/test')
+      setMpesaMessage('M-Pesa connection successful.')
+    } catch (err) {
+      setMpesaError(err instanceof Error ? err.message : 'Connection test failed')
+    } finally {
+      setMpesaTesting(false)
+    }
+  }
+
   return (
-    <div className="max-w-2xl">
+    <div className="max-w-4xl">
       <PageHeader title="Settings" subtitle="Your account information" />
 
       <div className="card p-5 mb-4">
@@ -104,63 +144,119 @@ export default function SettingsPage() {
         </p>
       </div>
 
-      <div className="card p-5">
-        <div className="text-sm font-semibold mb-2">Tuma payment gateway</div>
-        <p className="text-sm text-[var(--text-dim)] mb-4">
-          Paste your Tuma business email and API key once. They are stored on the server and used for all future Tuma payments.
-        </p>
+      <div className="grid gap-4 md:grid-cols-2 items-start">
+        <div className="card p-5">
+          <div className="text-sm font-semibold mb-2">Tuma payment gateway</div>
+          <p className="text-sm text-[var(--text-dim)] mb-4">
+            Paste your Tuma business email and API key once. They are stored on the server and used for all future Tuma payments.
+          </p>
 
-        {configured && (
-          <div className="mb-4 text-sm">
-            <div className="text-xs text-[var(--text-mute)]">Configured for</div>
-            <div className="font-medium mt-0.5">{storedEmail}</div>
-            <div className="text-xs text-[var(--text-mute)] mt-1">API key: {maskedKey}</div>
-          </div>
-        )}
+          {configured && (
+            <div className="mb-4 text-sm">
+              <div className="text-xs text-[var(--text-mute)]">Configured for</div>
+              <div className="font-medium mt-0.5">{storedEmail}</div>
+              <div className="text-xs text-[var(--text-mute)] mt-1">API key: {maskedKey}</div>
+            </div>
+          )}
 
-        <div className="space-y-3">
-          <div>
-            <label className="text-xs text-[var(--text-mute)] block mb-1">Business email</label>
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder={configured ? storedEmail : 'your-business@example.com'}
-              className="w-full px-3 py-2 rounded-md border border-[var(--border)] bg-[var(--bg-elev)] text-sm"
-            />
-          </div>
-          <div>
-            <label className="text-xs text-[var(--text-mute)] block mb-1">API key</label>
-            <input
-              type="password"
-              value={apiKey}
-              onChange={(e) => setApiKey(e.target.value)}
-              placeholder="Paste your Tuma API key"
-              className="w-full px-3 py-2 rounded-md border border-[var(--border)] bg-[var(--bg-elev)] text-sm"
-            />
-          </div>
-          {message && <div className="text-sm text-[#6fdc8c]">{message}</div>}
-          {error && <div className="text-sm text-[#f87171]">{error}</div>}
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={save}
-              disabled={saving || !email || !apiKey}
-              className="btn btn-primary btn-sm"
-            >
-              {saving ? 'Saving...' : 'Save credentials'}
-            </button>
-            {configured && (
+          <div className="space-y-3">
+            <div>
+              <label className="text-xs text-[var(--text-mute)] block mb-1">Business email</label>
+              <input
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder={configured ? storedEmail : 'your-business@example.com'}
+                className="w-full px-3 py-2 rounded-md border border-[var(--border)] bg-[var(--bg-elev)] text-sm"
+              />
+            </div>
+            <div>
+              <label className="text-xs text-[var(--text-mute)] block mb-1">API key</label>
+              <input
+                type="password"
+                value={apiKey}
+                onChange={(e) => setApiKey(e.target.value)}
+                placeholder="Paste your Tuma API key"
+                className="w-full px-3 py-2 rounded-md border border-[var(--border)] bg-[var(--bg-elev)] text-sm"
+              />
+            </div>
+            {message && <div className="text-sm text-[#6fdc8c]">{message}</div>}
+            {error && <div className="text-sm text-[#f87171]">{error}</div>}
+            <div className="flex gap-2">
               <button
                 type="button"
-                onClick={test}
-                disabled={testing}
-                className="btn btn-secondary btn-sm"
+                onClick={save}
+                disabled={saving || !email || !apiKey}
+                className="btn btn-primary btn-sm"
               >
-                {testing ? 'Testing...' : 'Test connection'}
+                {saving ? 'Saving...' : 'Save credentials'}
               </button>
-            )}
+              {configured && (
+                <button
+                  type="button"
+                  onClick={test}
+                  disabled={testing}
+                  className="btn btn-secondary btn-sm"
+                >
+                  {testing ? 'Testing...' : 'Test connection'}
+                </button>
+              )}
+            </div>
           </div>
+        </div>
+
+        <div className="card p-5">
+          <div className="text-sm font-semibold mb-2">M-Pesa payment gateway</div>
+          <p className="text-sm text-[var(--text-dim)] mb-4">
+            The server reads these values from its settings. The test uses the values loaded now and needs no restart.
+          </p>
+
+          <div className="mb-1 flex items-center justify-between text-sm">
+            <span className="text-xs text-[var(--text-mute)]">Environment</span>
+            <span className="font-medium capitalize">{mpesa?.environment || 'unknown'}</span>
+          </div>
+
+          <div className="mb-4 divide-y divide-[var(--border)] text-sm">
+            {MPESA_FIELDS.map((f) => {
+              const isSet = !!mpesa?.credentials?.[f.key]
+              return (
+                <div key={f.key} className="flex items-center justify-between py-2">
+                  <span className="text-[var(--text-dim)]">{f.label}</span>
+                  <span
+                    className="inline-flex items-center gap-1.5"
+                    style={{ color: isSet ? 'var(--success)' : 'var(--warning)' }}
+                  >
+                    <span
+                      className="h-1.5 w-1.5 rounded-full"
+                      style={{ background: isSet ? 'var(--success)' : 'var(--warning)' }}
+                    />
+                    {isSet ? 'Set' : 'Not set'}
+                  </span>
+                </div>
+              )
+            })}
+          </div>
+
+          {mpesa?.configured && (
+            <div className="mb-3 text-sm text-[var(--success)]">Ready to send M-Pesa payments.</div>
+          )}
+          {mpesa && !mpesa.configured && (
+            <div className="mb-3 text-sm" style={{ color: 'var(--warning)' }}>
+              M-Pesa is not ready. Add the missing values to the server settings.
+            </div>
+          )}
+
+          {mpesaMessage && <div className="text-sm text-[#6fdc8c] mb-2">{mpesaMessage}</div>}
+          {mpesaError && <div className="text-sm text-[#f87171] mb-2">{mpesaError}</div>}
+
+          <button
+            type="button"
+            onClick={testMpesa}
+            disabled={mpesaTesting || mpesa === null}
+            className="btn btn-secondary btn-sm"
+          >
+            {mpesaTesting ? 'Testing...' : 'Test connection'}
+          </button>
         </div>
       </div>
     </div>

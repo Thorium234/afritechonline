@@ -47,6 +47,16 @@ func (s *Service) Configured() bool {
 	return s.client.Configured()
 }
 
+// CredentialState reports which credential values are set.
+func (s *Service) CredentialState() CredentialState {
+	return s.client.CredentialState()
+}
+
+// TestConnection fetches a token with the current credentials.
+func (s *Service) TestConnection(ctx context.Context) error {
+	return s.client.Authenticate(ctx)
+}
+
 // Environment returns the gateway environment, "sandbox" or "production".
 func (s *Service) Environment() string {
 	return s.client.Environment()

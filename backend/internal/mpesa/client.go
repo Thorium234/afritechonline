@@ -60,6 +60,37 @@ func (c *Client) SetCredentials(consumerKey, consumerSecret string) {
 	c.tokenExpires = time.Time{}
 }
 
+// CredentialState reports which credential values are set.
+type CredentialState struct {
+	ConsumerKey    bool `json:"consumer_key"`
+	ConsumerSecret bool `json:"consumer_secret"`
+	Shortcode      bool `json:"shortcode"`
+	Passkey        bool `json:"passkey"`
+}
+
+// CredentialState reports which of the four credential values are present.
+func (c *Client) CredentialState() CredentialState {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return CredentialState{
+		ConsumerKey:    c.config.ConsumerKey != "",
+		ConsumerSecret: c.config.ConsumerSecret != "",
+		Shortcode:      c.config.Shortcode != "",
+		Passkey:        c.config.Passkey != "",
+	}
+}
+
+// Authenticate fetches a new token with the current credentials, so a test
+// uses the values in config and not a cached token.
+func (c *Client) Authenticate(ctx context.Context) error {
+	c.mu.Lock()
+	c.accessToken = ""
+	c.tokenExpires = time.Time{}
+	c.mu.Unlock()
+	_, err := c.getAccessToken(ctx)
+	return err
+}
+
 // Configured reports whether all values needed for a STK push are set.
 func (c *Client) Configured() bool {
 	c.mu.Lock()

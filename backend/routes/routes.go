@@ -199,6 +199,7 @@ func Setup(db *sql.DB, cfg *config.Config, log zerolog.Logger) *gin.Engine {
 	mpesa := protected.Group("/payments/mpesa")
 	{
 		mpesa.GET("/status", staffOnly, mpesaHandler.Status)
+		mpesa.POST("/test", staffOnly, mpesaHandler.TestConnection)
 		mpesa.POST("/stkpush", staffOnly, mpesaHandler.STKPush)
 	}
 
